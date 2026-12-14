@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2a8566">
+<title>Chạy roadshow</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:#f1f5f3;color:#17211d;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{height:100%;height:100dvh;display:flex;flex-direction:column}
+.box{max-width:420px;width:calc(100% - 28px);margin:8vh auto 0;background:#fff;border:1px solid #e1e8e4;border-radius:18px;padding:20px;box-shadow:0 8px 24px rgba(16,40,31,.09)}
+h1{font-size:24px;margin:0 0 4px;color:#1d6b50;text-align:center}
+.muted{color:#5d6b65;font-size:14px}
+input{width:100%;font:inherit;padding:14px;border:1px solid #cfd9d4;border-radius:12px;margin-top:10px}
+button,.btn{font:inherit;font-weight:700;border:0;border-radius:14px;padding:14px;background:#23805f;color:#fff;cursor:pointer;width:100%;margin-top:10px;text-align:center;text-decoration:none;display:block}
+button:disabled{opacity:.5}
+.ghost{background:#e8efec;color:#1d6b50}
+.stop{background:#b42318}
+.err{background:#fde2e0;color:#7a130c;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px}
+#banner{padding:max(10px,env(safe-area-inset-top)) 14px 10px;text-align:center;font-weight:800;font-size:19px;background:#1d6b50;color:#fff}
+#banner small{display:block;font-weight:500;font-size:13px;opacity:.9}
+#banner.bad{background:#b42318}#banner.warn{background:#b45309}
+#map{flex:1;min-height:0}
+#foot{padding:8px 12px max(10px,env(safe-area-inset-bottom));background:#fff}
+#info{display:flex;justify-content:space-between;font-size:14px;color:#5d6b65}
+.pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="config.js"></script>
+<script src="roadshow-chung.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const store = {
+  get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const params = new URLSearchParams(location.search);
+const simulate = RS.demo && params.has('gialap'); // chạy giả lập để xem thử, chỉ có ở chế độ thử
+
+let route = null, trip = store.get('rs_trip'), queue = store.get('rs_queue') || [];
+let map, me, trail, pos = null, geoErr = '', follow = true, lastRec = 0, wasOff = false, sending = false, sendErr = false;
+
+function renderLogin(msg) {
+  const code = params.get('ma') || store.get('rs_code') || '';
+  $('#app').innerHTML = `<div class="box"><h1>Chạy roadshow</h1>
+    <div class="muted" style="text-align:center">Nhập mã tuyến quản lý gửi cho bạn.</div>
+    <input id="code" placeholder="Mã tuyến" value="${RS.esc(code)}" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase">
+    <input id="name" placeholder="Tên người dẫn đường" value="${RS.esc(store.get('rs_name') || '')}">
+    ${msg ? `<div class="err">${RS.esc(msg)}</div>` : ''}
+    <button id="go">Xem tuyến đường</button></div>`;
+  $('#go').onclick = () => open($('#code').value.trim().toUpperCase(), $('#name').value.trim());
+}
+
+async function open(code, name) {
+  if (!code || !name) return renderLogin('Nhập đủ mã tuyến và tên của bạn.');
+  $('#go') && ($('#go').disabled = true);
+  try { route = await RS.api.open(code); } catch (e) { return renderLogin('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'); }
+  if (!route) return renderLogin('Mã tuyến không đúng.');
+  route.code = code;
+  store.set('rs_code', code); store.set('rs_name', name);
+  if (trip && trip.code !== code) { trip = null; queue = []; save(); }
+  renderMap();
+}
+
+// Điểm xuất phát là vị trí shop; tuyến cũ không có tọa độ shop thì lấy điểm đầu của tuyến
+const shopLL = () => route.shop && route.shop.ll;
+
+// Chỉ được bắt đầu khi đang đứng trong phạm vi này quanh shop
+const START_M = 50;
+function startCheck() {
+  if (!pos) return { ready: false };
+  const away = RS.dist([pos.lat, pos.lng], shopLL() || route.path[0]);
+  return { away, ready: away <= START_M && pos.acc <= 80 };
+}
+
+function renderMap() {
+  $('#app').innerHTML = `<div id="banner"></div><div id="map"></div>
+    <div id="foot">${RS.shopHtml(route.shop) ? `<div style="font-size:14px;margin-bottom:4px">${RS.shopHtml(route.shop)}</div>` : ''}<div id="info"><span id="gps"></span><span id="net"></span></div>
+      <button id="main" style="display:none"></button></div>`;
+  map = RS.baseMap('map');
+  RS.drawRoute(map, route.path, route.points);
+  if (route.shop && route.shop.ll) RS.shopMarker(route.shop.ll, route.shop.name, RS.shopHtml(route.shop)).addTo(map);
+  trail = L.polyline([], { color: '#16a34a', weight: 4 }).addTo(map);
+  // Mở bản đồ tại shop
+  if (shopLL()) map.setView(shopLL(), 16); else map.fitBounds(route.path, { padding: [30, 30] });
+  // Kéo bản đồ để xem thì tạm ngừng bám theo, 10 giây sau tự quay về vị trí đang chạy
+  let back;
+  map.on('dragstart', () => { follow = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000); });
+  $('#main').onclick = () => trip ? finish() : begin();
+  startGps();
+  update();
+}
+
+async function begin() {
+  if (!startCheck().ready) return update();
+  $('#main').disabled = true;
+  try {
+    const id = await RS.api.start(route.code, store.get('rs_name'));
+    trip = { id, code: route.code, started: Date.now() };
+  } catch (e) { $('#main').disabled = false; alert('Chưa bắt đầu được. Kiểm tra mạng rồi bấm lại.'); return; }
+  queue = []; lastRec = 0; follow = true; save();
+  keepAwake();
+  if (pos) { map.setView([pos.lat, pos.lng], 17); record(); }
+  $('#main').disabled = false;
+  update();
+}
+
+async function finish() {
+  if (!confirm('Kết thúc chuyến chạy?')) return;
+  $('#main').disabled = true;
+  await flush();
+  try { if (queue.length) throw 0; await RS.api.end(trip.id); }
+  catch (e) { $('#main').disabled = false; alert('Chưa gửi hết dữ liệu. Chỗ này mạng yếu, hãy thử lại sau ít phút.'); return; }
+  trip = null; save();
+  $('#main').disabled = false;
+  update();
+  alert('Đã kết thúc chuyến. Cảm ơn bạn!');
+}
+
+const save = () => { store.set('rs_trip', trip); store.set('rs_queue', queue.slice(-20000)); };
+
+/* ---------- GPS ---------- */
+let gpsStarted = false;
+function onFix(lat, lng, acc) {
+  pos = { lat, lng, acc, t: Date.now() }; geoErr = '';
+  if (!me) me = L.circleMarker([lat, lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#1d4ed8', fillOpacity: 1 }).addTo(map);
+  me.setLatLng([lat, lng]);
+  if (trip && follow) map.setView([lat, lng], Math.max(map.getZoom(), 16));
+  if (trip && Date.now() - lastRec >= 5000) record();
+  update();
+}
+function record() {
+  lastRec = Date.now();
+  queue.push({ t: pos.t, lat: pos.lat, lng: pos.lng, acc: Math.round(pos.acc) });
+  trail.addLatLng([pos.lat, pos.lng]);
+  save();
+}
+function startGps() {
+  if (gpsStarted) return;
+  gpsStarted = true;
+  if (simulate) return startSimulation();
+  if (!navigator.geolocation) { geoErr = 'Máy này không hỗ trợ định vị.'; return; }
+  const ok = p => onFix(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
+  const fail = e => { geoErr = e.code === 1 ? 'Bạn chưa cho phép vị trí. Bật quyền Vị trí cho trình duyệt rồi tải lại trang.' : 'Chưa lấy được GPS. Ra chỗ thoáng.'; update(); };
+  const opt = { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 };
+  navigator.geolocation.watchPosition(ok, fail, opt);
+  // Đứng yên thì điện thoại ít báo vị trí mới, nên tự hỏi lại để quản lý biết là đang nghỉ chứ không phải tắt app
+  setInterval(() => { if (trip && Date.now() - lastRec > 15000) navigator.geolocation.getCurrentPosition(ok, fail, opt); }, 15000);
+}
+function startSimulation() {
+  let i = 0, u = 0;
+  setInterval(() => {
+    const a = route.path[i], b = route.path[i + 1] || a;
+    if (trip && route.path[i + 1]) { u += 25 / Math.max(25, RS.dist(a, b)); if (u >= 1) { u = 0; i++; } }
+    const p = route.path[i], q = route.path[i + 1] || p;
+    if (!trip && i === 0 && shopLL()) return onFix(shopLL()[0], shopLL()[1], 8); // chưa bắt đầu thì đứng tại shop
+    onFix(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, 8);
+  }, 1000);
+}
+
+/* ---------- Gửi vị trí về cho quản lý (mất mạng thì giữ lại, có mạng gửi bù) ---------- */
+async function flush() {
+  if (sending || !trip) return;
+  sending = true;
+  try {
+    while (queue.length) {
+      const batch = queue.slice(0, 200);
+      await RS.api.push(trip.id, batch);
+      queue.splice(0, batch.length); save();
+    }
+    sendErr = false;
+  } catch (e) { sendErr = true; }
+  sending = false;
+  update();
+}
+setInterval(flush, 5000);
+
+/* ---------- Giữ màn hình sáng (tắt màn hình là trình duyệt ngừng lấy GPS) ---------- */
+async function keepAwake() {
+  try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && trip) keepAwake(); });
+
+function update() {
+  const b = $('#banner'); if (!b) return;
+  const d = pos ? RS.distToPath([pos.lat, pos.lng], route.path) : null;
+  const off = d != null && pos.acc <= 80 && d > route.off_m;
+  const { away, ready } = startCheck(), place = shopLL() ? 'shop' : 'điểm đầu';
+  let cls = '', title = RS.esc(route.name), sub = '';
+  if (geoErr) { cls = 'bad'; title = 'Chưa có GPS'; sub = geoErr; }
+  else if (!pos) { cls = 'warn'; sub = 'Đang lấy vị trí GPS…'; }
+  else if (trip) {
+    if (off) { cls = 'bad'; title = `LỆCH TUYẾN ${RS.fmtDist(d)}`; sub = 'Quay lại đường màu xanh.'; }
+    else { title = 'Đúng tuyến ✓'; sub = 'Giữ màn hình sáng, không tắt app khi đang chạy.'; }
+  }
+  else if (ready) sub = `Bạn đang ở ${place}. Bấm "Bắt đầu ngay", rồi đi theo đường màu xanh.`;
+  else {
+    cls = 'warn';
+    sub = away > START_M ? `Đến ${place} để bắt đầu. Bạn còn cách ${RS.fmtDist(away)} (cần trong ${START_M} m).` : 'GPS chưa đủ chính xác, hãy ra chỗ thoáng.';
+  }
+  if (trip && off && !wasOff && navigator.vibrate) navigator.vibrate([300, 150, 300]);
+  wasOff = off;
+  b.className = cls; b.innerHTML = `${title}<small>${RS.esc(sub)}</small>`;
+  $('#gps').textContent = pos ? `GPS ±${Math.round(pos.acc)} m` : '';
+  $('#net').textContent = !trip ? (RS.demo ? 'Chế độ chạy thử' : '') : sendErr ? `Mất mạng, còn ${queue.length} vị trí chờ gửi` : `Đang ghi · bắt đầu ${RS.fmtTime(trip.started)}`;
+  const m = $('#main');
+  m.textContent = trip ? 'Kết thúc chuyến' : 'Bắt đầu ngay';
+  m.className = trip ? 'stop' : '';
+  m.style.display = trip || ready ? '' : 'none';
+}
+
+// Đang chạy dở mà tải lại trang thì vào thẳng bản đồ và ghi tiếp
+if (trip && store.get('rs_name')) { open(trip.code, store.get('rs_name')).then(keepAwake); } else renderLogin();
+</script>
+</body>
+</html>
