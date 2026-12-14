@@ -212,7 +212,7 @@ function update() {
     else if (trip.done) { title = 'Đã chạy hết tuyến ✓'; sub = 'Bấm "Kết thúc chuyến".'; }
     else { title = 'Đúng tuyến ✓'; sub = `Đã đi ${trip.covered || 0}% tuyến. Giữ màn hình sáng, không tắt app.`; }
   }
-  else if (ready) sub = `Bạn đang ở ${place}. Bấm "Bắt đầu ngay", rồi đi theo đường màu xanh.`;
+  else if (ready) sub = `Bạn đang ở ${place}. Bấm "Bắt đầu ngay", rồi đi theo đường màu xanh, lần lượt qua các chấm đỏ.`;
   else {
     cls = 'warn';
     sub = away > START_M ? `Đến ${place} để bắt đầu. Bạn còn cách ${RS.fmtDist(away)} (cần trong ${START_M} m).` : 'GPS chưa đủ chính xác, hãy ra chỗ thoáng.';

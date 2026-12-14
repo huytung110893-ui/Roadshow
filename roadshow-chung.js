@@ -166,7 +166,7 @@ const RS = (() => {
     // Giống app treo phướn: dấu + xanh nằm đúng tọa độ, tên shop trong vòng tròn phía trên có mũi tên chỉ xuống
     const html = `<div style="position:relative">
       <div title="${esc(name || 'Shop')}" style="position:absolute;left:-31px;top:-93px;width:62px;height:62px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(255,255,255,.92);color:#1250dc;font-weight:800;font-size:10px;line-height:1.2;border-radius:50%;border:2px solid #1250dc;box-shadow:0 2px 6px rgba(0,0,0,.35)"><span style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:52px;overflow-wrap:anywhere">${esc(name || 'Shop')}</span></div>
-      <svg width="10" height="16" style="position:absolute;left:-5px;top:-31px"><path d="M5 0V10M1 8l4 8 4-8z" stroke="#1250dc" stroke-width="1.5" fill="#1250dc"/></svg>
+      <svg width="10" height="16" style="position:absolute;left:-5px;top:-31px;overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))"><path d="M5 0V10M1 8l4 8 4-8z" stroke="#fff" stroke-width="5" stroke-linejoin="round" fill="#fff"/><path d="M5 0V10M1 8l4 8 4-8z" stroke="#1250dc" stroke-width="1.5" fill="#1250dc"/></svg>
       <svg width="30" height="30" viewBox="0 0 30 30" style="position:absolute;left:-15px;top:-15px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))"><path d="M11 2h8v9h9v8h-9v9h-8v-9H2v-8h9z" fill="#1250dc" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg></div>`;
     const m = L.marker(ll, { zIndexOffset: 500, icon: L.divIcon({ className: '', iconSize: [0, 0], popupAnchor: [0, -18], html }) });
     if (popup) m.bindPopup(popup);
@@ -378,20 +378,20 @@ const RS = (() => {
     // OpenStreetMap chặn (lỗi 403) khi mở file thẳng từ máy vì không biết trang nào đang gọi, lúc đó dùng bản đồ của Esri
     const street = (location.protocol === 'file:'
       ? L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Bản đồ © Esri' })
-      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', referrerPolicy: 'strict-origin-when-cross-origin' })).addTo(m);
-    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Ảnh vệ tinh © Esri' });
+      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', referrerPolicy: 'strict-origin-when-cross-origin' }));
+    // Mặc định xem ảnh vệ tinh, muốn xem đường phố thì đổi ở nút góc trên bên phải
+    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Ảnh vệ tinh © Esri' }).addTo(m);
     L.control.layers({ 'Đường phố': street, 'Vệ tinh': sat }).addTo(m);
     return m;
   }
-  // Vẽ tuyến được giao: đường xanh dương và các điểm đánh số 1, 2, 3... (xanh lá = đầu, đỏ = cuối)
+  // Vẽ tuyến được giao: các chấm đỏ đánh số 1, 2, 3... nối với nhau bằng đường xanh dương
   // points: [[lat, lng, ghi chú]]; tuyến cũ không có thì chỉ đánh dấu A và B
   function drawRoute(layer, path, points) {
     L.polyline(path, { color: '#2563eb', weight: 7, opacity: .6, interactive: false }).addTo(layer);
     const list = points && points.length > 1 ? points : [path[0], path[path.length - 1]];
     list.forEach((p, i) => {
       const t = points && points.length > 1 ? i + 1 : 'AB'[i];
-      const c = i === 0 ? '#16a34a' : i === list.length - 1 ? '#dc2626' : '#1d4ed8';
-      const m = L.marker([p[0], p[1]], { icon: L.divIcon({ className: '', iconSize: [26, 26], html: `<div class="pin" style="background:${c}">${t}</div>` }) }).addTo(layer);
+      const m = L.marker([p[0], p[1]], { icon: L.divIcon({ className: '', iconSize: [26, 26], html: `<div class="pin" style="background:#dc2626">${t}</div>` }) }).addTo(layer);
       if (p[2]) m.bindPopup(`<b>Điểm ${t}</b><br>${esc(p[2])}`);
     });
   }
