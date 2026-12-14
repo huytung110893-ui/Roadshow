@@ -384,10 +384,10 @@ const RS = (() => {
     L.control.layers({ 'Đường phố': street, 'Vệ tinh': sat }).addTo(m);
     return m;
   }
-  // Vẽ tuyến được giao: các chấm đỏ đánh số 1, 2, 3... nối với nhau bằng đường xanh dương
+  // Vẽ tuyến được giao: các chấm đỏ đánh số 1, 2, 3... nối với nhau bằng đường đỏ
   // points: [[lat, lng, ghi chú]]; tuyến cũ không có thì chỉ đánh dấu A và B
-  function drawRoute(layer, path, points) {
-    L.polyline(path, { color: '#2563eb', weight: 7, opacity: .6, interactive: false }).addTo(layer);
+  function drawRoute(layer, path, points, weight = 4) {
+    L.polyline(path, { color: '#dc2626', weight, opacity: .85, interactive: false }).addTo(layer);
     const list = points && points.length > 1 ? points : [path[0], path[path.length - 1]];
     list.forEach((p, i) => {
       const t = points && points.length > 1 ? i + 1 : 'AB'[i];

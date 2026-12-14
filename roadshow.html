@@ -22,7 +22,7 @@ button:disabled{opacity:.5}
 .err{background:#fde2e0;color:#7a130c;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px}
 #banner{padding:max(10px,env(safe-area-inset-top)) 14px 10px;text-align:center;font-weight:800;font-size:19px;background:#1d6b50;color:#fff}
 #banner small{display:block;font-weight:500;font-size:13px;opacity:.9}
-#banner.bad{background:#b42318}#banner.warn{background:#b45309}
+#banner.bad{background:#b42318}#banner.warn{background:#b45309}#banner.off{background:#facc15;color:#422006}
 #map{flex:1;min-height:0}
 #foot{padding:8px 12px max(10px,env(safe-area-inset-bottom));background:#fff}
 #info{display:flex;justify-content:space-between;font-size:14px;color:#5d6b65}
@@ -87,7 +87,7 @@ function renderMap() {
   map = RS.baseMap('map');
   RS.drawRoute(map, route.path, route.points);
   if (route.shop && route.shop.ll) RS.shopMarker(route.shop.ll, route.shop.name, RS.shopHtml(route.shop)).addTo(map);
-  trail = L.polyline([], { color: '#16a34a', weight: 4 }).addTo(map);
+  trail = L.polyline([], { color: '#16a34a', weight: 3 }).addTo(map);
   // Mở bản đồ tại shop
   if (shopLL()) map.setView(shopLL(), 16); else map.fitBounds(route.path, { padding: [30, 30] });
   // Kéo bản đồ để xem thì tạm ngừng bám theo, 10 giây sau tự quay về vị trí đang chạy
@@ -208,11 +208,11 @@ function update() {
   if (geoErr) { cls = 'bad'; title = 'Chưa có GPS'; sub = geoErr; }
   else if (!pos) { cls = 'warn'; sub = 'Đang lấy vị trí GPS…'; }
   else if (trip) {
-    if (off) { cls = 'bad'; title = `LỆCH TUYẾN ${RS.fmtDist(d)}`; sub = 'Quay lại đường màu xanh.'; }
+    if (off) { cls = 'off'; title = `LỆCH TUYẾN ${RS.fmtDist(d)}`; sub = 'Quay lại đường màu đỏ.'; }
     else if (trip.done) { title = 'Đã chạy hết tuyến ✓'; sub = 'Bấm "Kết thúc chuyến".'; }
     else { title = 'Đúng tuyến ✓'; sub = `Đã đi ${trip.covered || 0}% tuyến. Giữ màn hình sáng, không tắt app.`; }
   }
-  else if (ready) sub = `Bạn đang ở ${place}. Bấm "Bắt đầu ngay", rồi đi theo đường màu xanh, lần lượt qua các chấm đỏ.`;
+  else if (ready) sub = `Bạn đang ở ${place}. Bấm "Bắt đầu ngay", rồi đi theo đường màu đỏ, lần lượt qua các chấm đỏ.`;
   else {
     cls = 'warn';
     sub = away > START_M ? `Đến ${place} để bắt đầu. Bạn còn cách ${RS.fmtDist(away)} (cần trong ${START_M} m).` : 'GPS chưa đủ chính xác, hãy ra chỗ thoáng.';

@@ -26,14 +26,14 @@ input.tick:checked{background:#23805f}input.tick:checked::after{content:'✓';co
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .stat{background:#fff;border:1px solid #e1e8e4;border-radius:14px;padding:12px;color:#5d6b65;font-size:13px}
 .stat b{display:block;font-size:21px;color:#17211d;line-height:1.35}
-.stat.bad{background:#fde2e0}.stat.bad b{color:#9b1c13}.stat.good{background:#d1f0e2}.stat.warn{background:#fdf0d5}
+.stat.bad{background:#fef08a}.stat.bad b{color:#854d0e}.stat.good{background:#d1f0e2}.stat.warn{background:#fdf0d5}
 .msg{padding:10px 14px;border-radius:10px;margin:10px 0;font-size:14px;background:#fdf0d5;color:#7a4a05}
-.msg.err{background:#fde2e0;color:#7a130c}.msg.ok{background:#d1f0e2;color:#14573f}
+.msg.err{background:#fde2e0;color:#7a130c}.msg.ok{background:#d1f0e2;color:#14573f}.msg.check{background:#fef9c3;color:#713f12}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e1e8e4;vertical-align:top}
 .tablewrap{overflow-x:auto}tr[data-ll]{cursor:pointer}tr[data-ll]:hover{background:#f7fbf9}
 code{background:#eef3f0;padding:3px 8px;border-radius:6px;word-break:break-all}
 .chip{display:inline-block;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px;background:#e8efec;color:#44544d;white-space:nowrap}
-.chip.good{background:#d1f0e2;color:#14573f}.chip.bad{background:#fde2e0;color:#9b1c13}.chip.run{background:#fdf0d5;color:#7a4a05}
+.chip.good{background:#d1f0e2;color:#14573f}.chip.bad{background:#fef08a;color:#854d0e}.chip.run{background:#fdf0d5;color:#7a4a05}
 .pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
 .tabs{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.tabs input{margin-left:auto;width:280px}.report[hidden]{display:none}.tabs button{background:#fff;color:#1d6b50;border:1px solid #e1e8e4;white-space:nowrap}.tabs button.on{background:#23805f;color:#fff}
 .panel{margin-top:10px;padding:12px;border:1px solid #cfd9d4;border-radius:12px;background:#f7fbf9}
@@ -150,7 +150,7 @@ function filterRows() {
   const q = norm(query.trim());
   document.querySelectorAll('[data-q]').forEach(el => el.hidden = !el.dataset.q.includes(q));
 }
-const LINE_COLOR = { '': '#2563eb', run: '#d97706', good: '#16a34a', bad: '#dc2626' };
+const LINE_COLOR = { '': '#dc2626', run: '#38bdf8', good: '#16a34a', bad: '#facc15' };
 // Chạy đi chạy lại một tuyến là hợp lệ. Nếu bấm Kết thúc rồi chạy tiếp trong ngày, chỉ cần một lượt đi đủ tuyến,
 // lượt sau đi một phần không bị báo "Chỉ đi được X% tuyến".
 async function tripPoints(id) {
@@ -192,7 +192,7 @@ async function listTab() {
   }
   shell(`<div id="alerts"></div><div class="stats" id="sum" style="margin-top:12px"></div>
     <div class="card"><div id="map" style="margin-top:0"></div>
-      <div class="row muted" style="margin-top:6px"><span style="color:#2563eb">━ Chưa chạy</span><span style="color:#d97706">━ Đang chạy</span><span style="color:#16a34a">━ Đạt</span><span style="color:#dc2626">━ Cần kiểm tra</span></div></div>`, rows.map(x => x.r));
+      <div class="row muted" style="margin-top:6px"><span style="color:#dc2626">━ Chưa chạy</span><span style="color:#0ea5e9">━ Đang chạy</span><span style="color:#16a34a">━ Đạt</span><span style="color:#ca8a04">━ Cần kiểm tra</span></div></div>`, rows.map(x => x.r));
   my = view;
   map = RS.baseMap('map');
   // Đưa bản đồ về đúng các shop đang chọn
@@ -207,7 +207,7 @@ async function listTab() {
       stat('Đạt', count('good'), count('good') ? 'good' : '') + stat('Cần kiểm tra', count('bad'), count('bad') ? 'bad' : '');
     layer.clearLayers();
     shown.forEach(x => { if (x.r.shop && x.r.shop.ll) RS.shopMarker(x.r.shop.ll, shopName(x.r), RS.shopHtml(x.r.shop)).addTo(layer); });
-    shown.forEach(x => L.polyline(x.r.path, { color: LINE_COLOR[x.v.cls], weight: 6, opacity: .8 })
+    shown.forEach(x => L.polyline(x.r.path, { color: LINE_COLOR[x.v.cls], weight: 3, opacity: .9 })
       .bindTooltip(esc(shopName(x.r)), { sticky: true }).on('click', () => detail(x.r.id)).addTo(layer));
     paintAlerts(rows);   // cảnh báo luôn hiện đủ mọi shop, kể cả khi đang chọn một shop
   }
@@ -248,7 +248,7 @@ function paintAlerts(rows) {
   const fresh = keys.filter(k => !alerted.has(k));
   fresh.forEach(k => alerted.add(k));
   if (fresh.length) ring();
-  $('#alerts').innerHTML = list.length ? `<div class="card" style="border:2px solid #b42318;background:#fff5f4"><h2 style="color:#9b1c13">⚠ Cần đi kiểm tra (${list.length})</h2>${list.map((x, i) => {
+  $('#alerts').innerHTML = list.length ? `<div class="card" style="border:2px solid #eab308;background:#fefce8"><h2 style="color:#854d0e">⚠ Cần đi kiểm tra (${list.length})</h2>${list.map((x, i) => {
     const last = x.a.last;
     return `<div style="border-top:1px solid #f3c6c2;padding:10px 0">
       <b>${esc(shopName(x.r))}</b> · ${esc(x.trip.driver)}
@@ -263,17 +263,17 @@ function paintAlerts(rows) {
   });
   document.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => detail(list[b.dataset.watch].r.id));
   // Đánh dấu chỗ người chạy trên bản đồ
-  list.forEach(x => { if (x.a.last) L.circleMarker(x.a.last.ll, { radius: 11, color: '#fff', weight: 3, fillColor: '#b42318', fillOpacity: 1 })
+  list.forEach(x => { if (x.a.last) L.circleMarker(x.a.last.ll, { radius: 11, color: '#fff', weight: 3, fillColor: '#eab308', fillOpacity: 1 })
     .bindTooltip(`${esc(x.trip.driver)} · ${esc(shopName(x.r))}`, { permanent: true, direction: 'top', offset: [0, -10] }).addTo(layer); });
 }
 
 /* ---------- Báo cáo: mỗi shop một khung gồm tuyến đường và bản đồ đã chạy ---------- */
 // Đường đã chạy: ngắt ở chỗ mất tín hiệu, đỏ ở chỗ lệch tuyến
-function drawTrack(target, pts) {
+function drawTrack(target, pts, weight = 3) {
   for (let i = 1; i < pts.length; i++) {
     const p = pts[i - 1], q = pts[i];
     const lost = q.t - p.t > 90000;
-    L.polyline([p.ll, q.ll], lost ? { color: '#6b7280', weight: 3, dashArray: '4 8' } : { color: p.off || q.off ? '#dc2626' : '#16a34a', weight: 4 }).addTo(target);
+    L.polyline([p.ll, q.ll], lost ? { color: '#6b7280', weight, dashArray: '4 8' } : { color: p.off || q.off ? '#facc15' : '#16a34a', weight }).addTo(target);
   }
 }
 
@@ -289,7 +289,7 @@ async function reportTab() {
     return;
   }
   shell(`<div class="card">
-      <div class="row muted"><span style="color:#dc2626">● Điểm trong file Excel</span><span style="color:#2563eb">━ Tuyến được giao</span><span style="color:#16a34a">━ Đã chạy đúng</span><span style="color:#dc2626">━ Chạy lệch</span></div></div>
+      <div class="row muted"><span style="color:#dc2626">● Điểm trong file Excel</span><span style="color:#dc2626">━ Tuyến được giao</span><span style="color:#16a34a">━ Đã chạy đúng</span><span style="color:#ca8a04">━ Chạy lệch</span></div></div>
     ${rows.map((x, i) => `<div class="card report" data-q="${esc(norm(shopName(x.r) + ' ' + ((x.r.shop && x.r.shop.address) || '')))}">
       <div class="info"><h2>${esc(shopName(x.r))}</h2>
         ${x.r.shop && x.r.shop.address ? `<div class="muted">Địa chỉ: ${esc(x.r.shop.address)}</div>` : ''}
@@ -302,8 +302,8 @@ async function reportTab() {
     m.scrollWheelZoom.disable();   // để lăn chuột vẫn cuộn được trang
     const track = x.a ? x.a.pts : [];
     m.fitBounds(withShop(x.r).concat(track.map(p => p.ll)), { padding: [25, 25] });
-    RS.drawRoute(m, x.r.path, x.r.points);
-    drawTrack(m, track);
+    RS.drawRoute(m, x.r.path, x.r.points, 2);   // bản đồ nhỏ nên vẽ đường mảnh
+    drawTrack(m, track, 2);
     if (x.r.shop && x.r.shop.ll) RS.shopMarker(x.r.shop.ll, shopName(x.r), RS.shopHtml(x.r.shop)).addTo(m);
     return m;
   });
@@ -443,7 +443,7 @@ async function detail(routeId) {
       ${trips.length ? `<div class="row" style="margin-top:10px"><b>Chuyến chạy</b><select id="tsel">${trips.map(t => `<option value="${esc(t.id)}">${esc(t.driver)} · ${new Date(t.started_at).toLocaleString('vi-VN')}${t.ended_at ? '' : ' (đang chạy)'}</option>`).join('')}</select></div>` : '<div class="muted" style="margin-top:10px">Chưa ai bấm "Bắt đầu ngay". Trang này tự cập nhật.</div>'}</div>
     <div id="verdict"></div>
     <div class="stats" id="stats"></div>
-    <div class="card"><div class="row muted"><span style="color:#2563eb">━ Tuyến được giao</span><span style="color:#16a34a">━ Đã chạy đúng</span><span style="color:#dc2626">━ Chạy lệch</span><span style="color:#b45309">● Chỗ nghỉ</span></div><div id="map"></div></div>
+    <div class="card"><div class="row muted"><span style="color:#dc2626">━ Tuyến được giao</span><span style="color:#16a34a">━ Đã chạy đúng</span><span style="color:#ca8a04">━ Chạy lệch</span><span style="color:#b45309">● Chỗ nghỉ</span></div><div id="map"></div></div>
     <div class="card"><h2>Nhật ký</h2><div class="tablewrap" id="log"></div></div>`);
   my = view;
   $('#back').onclick = () => showTab(tab);
@@ -481,7 +481,7 @@ async function draw(route, trip) {
   const full = !!trip.ended_at && a.covered < RULES.minCovered && await ranFull(route, trips, trip).catch(() => false);
   if (!map || !$('#verdict') || trip.id !== tripId) return;   // trong lúc chờ đã chuyển sang trang / chuyến khác
   const v = judge(a, trip, full);
-  $('#verdict').innerHTML = `<div class="msg ${v.cls === 'bad' ? 'err' : v.cls === 'good' ? 'ok' : ''}" style="font-size:16px"><b>${v.label}</b>${v.reasons.map(t => `<div>• ${esc(t)}</div>`).join('')}</div>`;
+  $('#verdict').innerHTML = `<div class="msg ${v.cls === 'bad' ? 'check' : v.cls === 'good' ? 'ok' : ''}" style="font-size:16px"><b>${v.label}</b>${v.reasons.map(t => `<div>• ${esc(t)}</div>`).join('')}</div>`;
   const STATE = {
     waiting: ['Chờ GPS', 'warn'], moving: ['Đang chạy', 'good'], still: ['Đang đứng yên ' + RS.fmtDur(a.since), 'warn'],
     rest: ['Đang nghỉ ' + RS.fmtDur(a.since), 'bad'], lost: ['Mất tín hiệu ' + RS.fmtDur(a.since), 'bad'], ended: ['Đã kết thúc', '']
@@ -642,7 +642,7 @@ function editor() {
     // Đánh số mốc mỗi 1 km để người dẫn đường biết đi chỗ nào trước
     route = { path: t.path, points: RS.milestones(t.path), roads: result.names };
     L.circle(center, { radius, color: '#1250dc', weight: 2, dashArray: '6 6', fill: false, interactive: false }).addTo(lines);
-    L.polyline(t.path, { color: '#2563eb', weight: 5, opacity: .75, interactive: false }).addTo(lines);
+    L.polyline(t.path, { color: '#dc2626', weight: 3, opacity: .85, interactive: false }).addTo(lines);
     map.fitBounds(L.latLng(center).toBounds(radius * 2), { padding: [10, 10] });
     say(`<b>Quãng đường chạy: ${RS.fmtDist(t.meters)}</b> (đạp xe khoảng ${Math.max(1, Math.round(t.meters / 10000))} giờ)
       ${result.names.length ? `<br>Các đường sẽ chạy: ${result.names.map(esc).join(', ')}` : ''}
