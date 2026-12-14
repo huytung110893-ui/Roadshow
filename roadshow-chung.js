@@ -375,7 +375,10 @@ const RS = (() => {
 
   function baseMap(el) {
     const m = L.map(el);
-    const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+    // OpenStreetMap chặn (lỗi 403) khi mở file thẳng từ máy vì không biết trang nào đang gọi, lúc đó dùng bản đồ của Esri
+    const street = (location.protocol === 'file:'
+      ? L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Bản đồ © Esri' })
+      : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', referrerPolicy: 'strict-origin-when-cross-origin' })).addTo(m);
     const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Ảnh vệ tinh © Esri' });
     L.control.layers({ 'Đường phố': street, 'Vệ tinh': sat }).addTo(m);
     return m;

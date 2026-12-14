@@ -140,7 +140,18 @@ function record() {
   lastRec = Date.now();
   queue.push({ t: pos.t, lat: pos.lat, lng: pos.lng, acc: Math.round(pos.acc) });
   trail.addLatLng([pos.lat, pos.lng]);
+  checkDone();
   save();
+}
+
+// Nút Kết thúc chỉ hiện khi đã chạy hết tuyến: đi đủ tuyến (cùng mức "Đạt" của quản lý) và đã tới điểm cuối.
+// Đã hiện rồi thì giữ nguyên.
+const DONE_PERCENT = 90, END_M = 50;
+function checkDone() {
+  if (trip.done) return;
+  (trip.track = trip.track || []).push(queue[queue.length - 1]);
+  trip.covered = RS.analyze(trip.track, route).covered;
+  trip.done = trip.covered >= DONE_PERCENT && RS.dist([pos.lat, pos.lng], route.path[route.path.length - 1]) <= END_M;
 }
 function startGps() {
   if (gpsStarted) return;
@@ -198,7 +209,8 @@ function update() {
   else if (!pos) { cls = 'warn'; sub = 'Đang lấy vị trí GPS…'; }
   else if (trip) {
     if (off) { cls = 'bad'; title = `LỆCH TUYẾN ${RS.fmtDist(d)}`; sub = 'Quay lại đường màu xanh.'; }
-    else { title = 'Đúng tuyến ✓'; sub = 'Giữ màn hình sáng, không tắt app khi đang chạy.'; }
+    else if (trip.done) { title = 'Đã chạy hết tuyến ✓'; sub = 'Bấm "Kết thúc chuyến".'; }
+    else { title = 'Đúng tuyến ✓'; sub = `Đã đi ${trip.covered || 0}% tuyến. Giữ màn hình sáng, không tắt app.`; }
   }
   else if (ready) sub = `Bạn đang ở ${place}. Bấm "Bắt đầu ngay", rồi đi theo đường màu xanh.`;
   else {
@@ -213,7 +225,7 @@ function update() {
   const m = $('#main');
   m.textContent = trip ? 'Kết thúc chuyến' : 'Bắt đầu ngay';
   m.className = trip ? 'stop' : '';
-  m.style.display = trip || ready ? '' : 'none';
+  m.style.display = (trip ? trip.done : ready) ? '' : 'none';
 }
 
 // Đang chạy dở mà tải lại trang thì vào thẳng bản đồ và ghi tiếp
