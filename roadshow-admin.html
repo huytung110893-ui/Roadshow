@@ -30,6 +30,7 @@ input.tick:checked{background:#23805f}input.tick:checked::after{content:'✓';co
 .msg{padding:10px 14px;border-radius:10px;margin:10px 0;font-size:14px;background:#fdf0d5;color:#7a4a05}
 .msg.err{background:#fde2e0;color:#7a130c}.msg.ok{background:#d1f0e2;color:#14573f}.msg.check{background:#fef9c3;color:#713f12}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e1e8e4;vertical-align:top}
+.shoptable th,.shoptable td:nth-child(2) b,.shoptable button,.stop{white-space:nowrap}.shoptable th,.shoptable td{vertical-align:middle;padding:13px 12px}.shoptable th{font-size:13px;color:#5b6b64;background:#f4f8f6}.shoptable th:nth-child(n+3),.shoptable td:nth-child(n+3){text-align:center;width:13%}.shoptable th:first-child,.shoptable td:first-child{width:24px;padding-right:0}.shoptable th:last-child,.shoptable td:last-child{width:1%}
 .tablewrap{overflow-x:auto}tr[data-ll]{cursor:pointer}tr[data-ll]:hover{background:#f7fbf9}
 code{background:#eef3f0;padding:3px 8px;border-radius:6px;word-break:break-all}
 .chip{display:inline-block;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px;background:#e8efec;color:#44544d;white-space:nowrap}
@@ -293,7 +294,7 @@ async function reportTab() {
     ${rows.map((x, i) => `<div class="card report" data-q="${esc(norm(shopName(x.r) + ' ' + ((x.r.shop && x.r.shop.address) || '')))}">
       <div class="info"><h2>${esc(shopName(x.r))}</h2>
         ${x.r.shop && x.r.shop.address ? `<div class="muted">Địa chỉ: ${esc(x.r.shop.address)}</div>` : ''}
-        <div style="margin-top:10px"><b>Tuyến đường</b><div data-roads="${i}">${roadText(x.r.shop && x.r.shop.roads) || '<span class="muted">Chưa có tên đường</span>'}</div></div>
+        <div style="margin-top:10px"><b>Tuyến đường</b><div data-roads="${i}">${roadHtml(x.r)}</div></div>
       </div>
       <div class="rmap" id="rmap${i}"></div></div>`).join('')}`, rows.map(x => x.r));
   my = view;
@@ -332,18 +333,34 @@ async function snapToRoad(way) {
 const roadText = roads => roads && roads.length ? roads.map(esc).join(' → ') : '';
 // Tuyến lấy từ file Excel (tuyến theo bán kính chỉ có mốc tự đánh mỗi 1 km)
 const isExcel = r => !!r.points && r.points[0][2] !== 'Xuất phát';
-// Tuyến tạo trước đây chưa lưu tên đường: dò lại theo các điểm rồi lưu vào shop
+// File Excel có bao nhiêu tọa độ thì hiện bấy nhiêu tên đường, nối với nhau theo thứ tự
+function roadHtml(r) {
+  const s = r.shop || {};
+  if (!isExcel(r)) return roadText(s.roads) || '<span class="muted">Chưa có tên đường</span>';
+  if (!s.pointRoads || s.pointRoads.length !== r.points.length) return '<span class="muted">Đang dò tên đường…</span>';
+  return s.pointRoads.map((n, i) => `<span class="stop"><b>${i + 1}.</b> ${esc(n || 'Đường chưa có tên')}</span>`).join(' → ');
+}
+// Đường có tên gần tọa độ nhất (trong 150 m); ngõ không tên thì lấy đường có tên ngay cạnh
+async function roadAt(p) {
+  const res = await fetch(`https://router.project-osrm.org/nearest/v1/driving/${p[1]},${p[0]}?number=15`, { signal: AbortSignal.timeout(15000) });
+  const j = await res.json();
+  if (j.code !== 'Ok') throw 0;
+  const w = j.waypoints.find(w => w.name && w.distance <= 150);
+  return w ? w.name : '';
+}
+// Tuyến chưa lưu tên đường theo từng điểm: dò rồi lưu vào shop
 async function fillRoads(routes, my) {
   for (let i = 0; i < routes.length; i++) {
     const r = routes[i];
-    // Tuyến theo bán kính chỉ có mốc mỗi 1 km, dò lại theo mốc sẽ ra sai đường
-    if (!r.shop || r.shop.roads || !isExcel(r)) continue;
-    const fromShop = r.shop.ll && RS.dist(r.path[0], r.points[0]) > 30;
-    const { roads } = await snapToRoad(fromShop ? [r.shop.ll, ...r.points] : r.points);
+    if (!r.shop || !isExcel(r) || (r.shop.pointRoads && r.shop.pointRoads.length === r.points.length)) continue;
+    const pointRoads = [];
+    try { for (const p of r.points) { pointRoads.push(await roadAt(p)); if (my !== view) return; } } catch (e) { /* mạng lỗi, lần sau dò lại */ }
     if (my !== view) return;
     const cell = $(`[data-roads="${i}"]`);
-    if (cell) cell.innerHTML = roadText(roads) || '<span class="muted">Chưa dò được tên đường</span>';
-    if (roads.length) { r.shop = { ...r.shop, roads }; await RS.api.setShop(r.id, r.shop).catch(() => {}); }
+    if (pointRoads.length !== r.points.length) { if (cell) cell.innerHTML = '<span class="muted">Chưa dò được tên đường</span>'; continue; }
+    r.shop = { ...r.shop, pointRoads };
+    if (cell) cell.innerHTML = roadHtml(r);
+    await RS.api.setShop(r.id, r.shop).catch(() => {});
   }
 }
 
@@ -374,10 +391,10 @@ async function shopsTab() {
         <label>Tình trạng <select id="fstate"><option value="">Tất cả</option><option value="run">Đang triển khai</option><option value="done">Hoàn tất</option></select></label>
         <label class="row" style="gap:6px"><input type="checkbox" class="tick" id="all"> Chọn tất cả</label>
         <button class="bad" id="delsel" hidden></button></div>
-      <div class="tablewrap"><table><tr><th></th><th>Shop / Trung tâm</th><th>Tuyến đường</th><th>Ngày khai trương</th><th>Tình trạng</th><th>Mã tuyến</th><th></th></tr>${routes.map((r, i) => `<tr data-state="${openingState(r.shop && r.shop.opening)}" data-q="${esc(norm(shopName(r) + ' ' + ((r.shop && r.shop.address) || '')))}">
+      <div class="tablewrap"><table class="shoptable"><tr><th></th><th>Shop / Trung tâm</th><th>Tuyến đường</th><th>Ngày khai trương</th><th>Tình trạng</th><th>Mã tuyến</th><th></th></tr>${routes.map((r, i) => `<tr data-state="${openingState(r.shop && r.shop.opening)}" data-q="${esc(norm(shopName(r) + ' ' + ((r.shop && r.shop.address) || '')))}">
         <td><input type="checkbox" class="tick" data-tick="${i}" aria-label="Chọn ${esc(shopName(r))}"></td>
         <td style="min-width:150px"><b>${esc(shopName(r))}</b>${r.shop && r.shop.address ? `<div class="muted">Địa chỉ: ${esc(r.shop.address)}</div>` : ''}</td>
-        <td style="min-width:220px"><div data-roads="${i}">${roadText(r.shop && r.shop.roads) || '<span class="muted">Chưa có tên đường</span>'}</div><div class="muted">${(r.points || []).length} điểm</div></td>
+        <td>${(r.points || []).length} ${isExcel(r) ? 'tuyến' : 'điểm'}</td>
         <td>${r.shop && r.shop.opening ? fmtDay(r.shop.opening) : r.shop ? `<input type="date" data-day="${i}">` : '—'}</td>
         <td data-status="${i}">${openingStatus(r.shop && r.shop.opening)}</td>
         <td><code style="font-weight:700;word-break:normal">${esc(r.code)}</code></td>
@@ -420,7 +437,6 @@ async function shopsTab() {
   };
   onSearch = apply;
   apply();
-  fillRoads(routes, view);
 }
 
 /* ---------- Xem chi tiết một shop: đường đã chạy so với tuyến ---------- */
