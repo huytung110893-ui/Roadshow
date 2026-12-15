@@ -69,6 +69,14 @@ async function open(code, name) {
   renderMap();
 }
 
+// Quên mã tuyến và tên trên máy này rồi về màn hình nhập. Đang chạy dở thì không cho đăng xuất.
+function logout() {
+  if (trip || !confirm('Đăng xuất khỏi tuyến này?')) return;
+  store.set('rs_code', null); store.set('rs_name', null);
+  params.delete('ma'); // nếu còn mã trên link thì ô Mã tuyến lại tự điền
+  location.replace(location.pathname + (params.toString() ? '?' + params : '')); // tải lại để tắt GPS và bản đồ
+}
+
 // Điểm xuất phát là vị trí shop; tuyến cũ không có tọa độ shop thì lấy điểm đầu của tuyến
 const shopLL = () => route.shop && route.shop.ll;
 
@@ -83,7 +91,8 @@ function startCheck() {
 function renderMap() {
   $('#app').innerHTML = `<div id="banner"></div><div id="map"></div>
     <div id="foot">${RS.shopHtml(route.shop) ? `<div style="font-size:14px;margin-bottom:4px">${RS.shopHtml(route.shop)}</div>` : ''}<div id="info"><span id="gps"></span><span id="net"></span></div>
-      <button id="main" style="display:none"></button></div>`;
+      <button id="main" style="display:none"></button><button id="out" class="ghost">Đăng xuất</button></div>`;
+  $('#out').onclick = logout;
   map = RS.baseMap('map');
   RS.drawRoute(map, route.path, route.points);
   if (route.shop && route.shop.ll) RS.shopMarker(route.shop.ll, route.shop.name, RS.shopHtml(route.shop)).addTo(map);
@@ -226,6 +235,7 @@ function update() {
   m.textContent = trip ? 'Kết thúc chuyến' : 'Bắt đầu ngay';
   m.className = trip ? 'stop' : '';
   m.style.display = (trip ? trip.done : ready) ? '' : 'none';
+  $('#out').style.display = trip ? 'none' : '';
 }
 
 // Đang chạy dở mà tải lại trang thì vào thẳng bản đồ và ghi tiếp
