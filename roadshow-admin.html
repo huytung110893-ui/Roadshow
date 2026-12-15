@@ -36,7 +36,9 @@ code{background:#eef3f0;padding:3px 8px;border-radius:6px;word-break:break-all}
 .chip{display:inline-block;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px;background:#e8efec;color:#44544d;white-space:nowrap}
 .chip.good{background:#d1f0e2;color:#14573f}.chip.bad{background:#fef08a;color:#854d0e}.chip.run{background:#fdf0d5;color:#7a4a05}
 .pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
-.tabs{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.tabs input{margin-left:auto;width:280px}.report[hidden]{display:none}.tabs button{background:#fff;color:#1d6b50;border:1px solid #e1e8e4;white-space:nowrap}.tabs button.on{background:#23805f;color:#fff}
+.tabs{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.shopsearch{position:relative;margin-left:auto;width:320px}.shopsearch input{width:100%}@media (max-width:640px){.shopsearch{width:100%}}.report[hidden]{display:none}.tabs button{background:#fff;color:#1d6b50;border:1px solid #e1e8e4;white-space:nowrap}.tabs button.on{background:#23805f;color:#fff}
+.vlist{position:absolute;top:100%;left:0;right:0;z-index:1100;background:#fff;border:1px solid #e1e8e4;border-radius:10px;margin-top:4px;max-height:320px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.16)}
+.vitem{padding:9px 12px;cursor:pointer;border-bottom:1px solid #e1e8e4}.vitem:hover{background:#eef5f1}.vitem.on{background:#dcebe4}
 .panel{margin-top:10px;padding:12px;border:1px solid #cfd9d4;border-radius:12px;background:#f7fbf9}
 .login{max-width:380px;margin:12vh auto;text-align:center}.login input{width:100%;margin:5px 0}
 </style>
@@ -83,16 +85,46 @@ function renderLogin(err) {
   $('#go').onclick = go; $('#pw').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
+// Ô tìm shop: danh sách gợi ý hiện tên shop kèm địa chỉ, gõ tên hoặc địa chỉ đều tìm được (không cần dấu)
+function setupShopSearch(inp, list, routes) {
+  let items = [], at = -1;   // items: các dòng đang hiện, null là dòng "Tất cả shop"
+  const addr = r => (r.shop && r.shop.address) || '';
+  const close = () => { list.hidden = true; };
+  const pick = r => { query = inp.value = r ? shopName(r) : ''; close(); onSearch(); };
+  const mark = () => [...list.children].forEach((el, i) => { el.classList.toggle('on', i === at); if (i === at) el.scrollIntoView({ block: 'nearest' }); });
+  const show = text => {
+    const k = norm(text.trim()), found = routes.filter(r => norm(shopName(r) + ' ' + addr(r)).includes(k));
+    items = k ? found : [null, ...found];
+    at = -1;
+    list.innerHTML = items.map((r, i) => `<div class="vitem" data-i="${i}">${r ? `<b>${esc(shopName(r))}</b>${addr(r) ? `<div class="muted">${esc(addr(r))}</div>` : ''}` : 'Tất cả shop'}</div>`).join('') || '<div class="vitem muted">Không tìm thấy shop nào.</div>';
+    list.hidden = false;
+  };
+  inp.onfocus = inp.onclick = () => { if (list.hidden) { show(''); inp.select(); } };
+  inp.oninput = () => { query = inp.value; show(query); onSearch(); };
+  inp.onblur = close;
+  inp.onkeydown = e => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }   // giữ nguyên chữ đang lọc
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (list.hidden) return show('');
+      at = Math.max(0, Math.min(items.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); mark();
+    }
+    if (e.key === 'Enter' && !e.isComposing) { if (!list.hidden && at >= 0) pick(items[at]); else close(); }
+  };
+  list.onmousedown = e => e.preventDefault();   // giữ con trỏ trong ô để danh sách không đóng trước khi bấm chọn
+  list.onclick = e => { const el = e.target.closest('[data-i]'); if (el) pick(items[+el.dataset.i]); };
+}
+
 // routes: danh sách tuyến để hiện ô tìm shop (tab Thêm shop và trang hành trình thì không có)
 function shell(body, routes) {
   clearInterval(timer); view++;
   if (map) { map.remove(); map = null; }
   reportMaps.forEach(m => m.remove()); reportMaps = [];
   $('#app').innerHTML = `<div class="hdr"><h1>Quản lý roadshow</h1>${RS.demo ? '' : '<button id="out">Đăng xuất</button>'}</div>
-    <div class="tabs">${TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('')}${routes ? `<input id="q" type="search" list="shoplist" value="${esc(query)}" placeholder="Tìm shop theo tên hoặc địa chỉ"><datalist id="shoplist">${routes.map(r => `<option value="${esc(shopName(r))}">`).join('')}</datalist>` : ''}</div>
+    <div class="tabs">${TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('')}${routes ? `<div class="shopsearch"><input id="q" type="search" value="${esc(query)}" placeholder="Tìm shop theo tên hoặc địa chỉ" autocomplete="off" spellcheck="false"><div class="vlist" id="shoplist" hidden></div></div>` : ''}</div>
     ${RS.demo ? '<div class="msg">Đang chạy thử: dữ liệu chỉ lưu trên máy này. Muốn theo dõi điện thoại người khác thì cần cài Supabase (xem HUONG-DAN-ROADSHOW.md).</div>' : ''}${body}`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
-  if ($('#q')) $('#q').oninput = () => { query = $('#q').value; onSearch(); };
+  if (routes) setupShopSearch($('#q'), $('#shoplist'), routes);
   if ($('#out')) $('#out').onclick = async () => { await RS.api.logout(); renderLogin(); };
 }
 const fail = e => shell(`<div class="msg err">Lỗi: ${esc(e.message || e)}. Nếu mới cài, hãy chạy file roadshow.sql trong Supabase.</div>`);
