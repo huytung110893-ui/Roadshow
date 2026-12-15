@@ -22,16 +22,16 @@ input[type=number]{width:80px}
 #map{height:55vh;min-height:360px;border-radius:12px;isolation:isolate;margin-top:10px}
 input.tick{appearance:none;width:24px;height:24px;padding:0;margin:0;border:2px solid #23805f;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
 input.tick:checked{background:#23805f}input.tick:checked::after{content:'✓';color:#fff;font-weight:800;font-size:15px;line-height:1}
-.rtitle{font-size:20px;margin:0;color:#1d6b50}.legend{gap:16px;margin-top:12px}
-.card.report{padding:20px}
+.rtitle{font-size:20px;margin:0;color:#1d6b50}
+.rhead{position:relative;text-align:center}.rhead #copyimg{position:absolute;right:20px;top:50%;transform:translateY(-50%)}@media (max-width:640px){.rhead #copyimg{position:static;transform:none;margin-top:10px}}
+.card.rhead,.card.report{padding:20px}
 .rtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:12px;border-bottom:2px solid #23805f}.rtop h2{font-size:19px;margin:0}
 .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0 18px}.facts div{background:#f4f8f6;border-radius:12px;padding:9px 12px;color:#5d6b65;font-size:12px}.facts b{display:block;font-size:15px;color:#17211d}
 .rbody{display:flex;gap:20px;flex-wrap:wrap}.rbody>.info{flex:1 1 280px;min-width:0}.rmap{flex:2 1 400px;height:360px;border-radius:12px;isolation:isolate}
 .rsec{font-weight:800;font-size:13px;color:#1d6b50;text-transform:uppercase;margin-bottom:14px}
 .roads{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}.roads li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #e1e8e4}.roads b{flex:0 0 24px;height:24px;border-radius:50%;background:#dc2626;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
-/* In báo cáo: bỏ nút bấm, không cắt đôi khung của một shop */
-body.printing .wrap{max-width:720px}body.printing .rbody{display:block}body.printing .rmap{height:340px;margin-top:14px}body.printing .roads{max-height:none;columns:2}
-@media print{@page{margin:10mm}body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.hdr,.tabs,.wrap>.msg,#print,.leaflet-control-zoom,.leaflet-control-layers{display:none!important}.card{box-shadow:none}.report{break-inside:avoid}.roads{max-height:none;overflow:visible}}
+/* Chụp báo cáo gửi Zalo: khổ hẹp cho dễ xem trên điện thoại, bỏ nút bấm, hiện đủ tên đường */
+body.capturing .wrap{max-width:720px}body.capturing #shot{padding:1px 12px;background:#f1f5f3}body.capturing .card{box-shadow:none}body.capturing .rbody{display:block}body.capturing .rmap{height:340px;margin-top:14px}body.capturing .roads{max-height:none;overflow:visible;columns:2}body.capturing .roads li{break-inside:avoid}body.capturing #copyimg,body.capturing .leaflet-control-zoom,body.capturing .leaflet-control-layers{display:none}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .stat{background:#fff;border:1px solid #e1e8e4;border-radius:14px;padding:12px;color:#5d6b65;font-size:13px}
 .stat b{display:block;font-size:21px;color:#17211d;line-height:1.35}
@@ -57,6 +57,7 @@ code{background:#eef3f0;padding:3px 8px;border-radius:6px;word-break:break-all}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/modern-screenshot@4.6.6/dist/index.js"></script>
 <script src="config.js"></script>
 <script src="roadshow-chung.js"></script>
 <script>
@@ -330,11 +331,9 @@ async function reportTab() {
       <div class="rbody"><div class="info"><div class="rsec">Tuyến đường chạy Roadshow</div><div data-roads="${i}">${roadHtml(x.r)}</div></div>
         <div class="rmap" id="rmap${i}"></div></div></div>`;
   };
-  shell(`<div class="card">
-      <div class="row" style="justify-content:space-between"><div><h2 class="rtitle">Báo cáo Roadshow</h2><div class="muted">Ngày lập: ${new Date().toLocaleDateString('vi-VN')}</div></div><button id="print">In / Lưu PDF</button></div>
-      <div class="stats" id="sum" style="margin-top:14px"></div>
-      <div class="row muted legend"><span style="color:#dc2626">● Điểm trong file Excel</span><span style="color:#dc2626">━ Tuyến được giao</span><span style="color:#16a34a">━ Đã chạy đúng</span><span style="color:#ca8a04">━ Chạy lệch</span></div></div>
-    ${rows.map(card).join('')}`, rows.map(x => x.r));
+  shell(`<div id="shot"><div class="card rhead">
+      <h2 class="rtitle">Báo cáo Roadshow</h2><div class="muted">Ngày lập: ${new Date().toLocaleDateString('vi-VN')}</div><button id="copyimg">Copy gửi Zalo</button></div>
+    ${rows.map(card).join('')}</div>`, rows.map(x => x.r));
   my = view;
   const bounds = rows.map(x => withShop(x.r).concat(x.a ? x.a.pts.map(p => p.ll) : []));
   const refit = () => reportMaps.forEach((m, i) => { m.invalidateSize(); m.fitBounds(bounds[i], { padding: [25, 25], animate: false }); });
@@ -348,27 +347,55 @@ async function reportTab() {
     if (x.r.shop && x.r.shop.ll) RS.shopMarker(x.r.shop.ll, shopName(x.r), RS.shopHtml(x.r.shop)).addTo(m);
     return m;
   });
-  // Tổng số tính theo các shop đang hiện
   onSearch = () => {
     filterRows();
-    const shown = rows.filter(x => matches(x.r)), count = cls => shown.filter(x => x.v.cls === cls).length;
-    $('#sum').innerHTML = stat('Shop', shown.length) + stat('Chưa chạy', count('')) + stat('Đang chạy', shown.filter(x => x.trip && !x.trip.ended_at).length) +
-      stat('Đạt', count('good'), count('good') ? 'good' : '') + stat('Cần kiểm tra', count('bad'), count('bad') ? 'bad' : '');
     reportMaps.forEach(m => m.invalidateSize());
   };
   onSearch();
-  // Bản đồ phải đổi về khổ giấy và tải xong ảnh trước khi mở hộp in
-  $('#print').onclick = () => {
-    $('#print').disabled = true;
-    document.body.classList.add('printing');
-    refit();
-    setTimeout(() => {
-      if (my === view) { window.print(); $('#print').disabled = false; }
-      document.body.classList.remove('printing');
-      if (my === view) refit();
-    }, 2000);
-  };
+  $('#copyimg').onclick = () => copyReport($('#copyimg'), refit, () => my === view);
   fillRoads(rows.map(x => x.r), my);
+}
+
+/* ---------- Chụp báo cáo thành hình để dán vào Zalo ---------- */
+// Chỉ chụp các shop đang hiện: chọn một shop ở ô tìm thì hình chỉ có shop đó
+async function shootReport(refit, alive) {
+  document.body.classList.add('capturing');
+  try {
+    refit();
+    await new Promise(done => setTimeout(done, 2000));   // chờ bản đồ tải xong ảnh ở khổ mới
+    if (!alive()) throw new Error('Đã rời trang Báo cáo');
+    const el = $('#shot');
+    // Nhiều shop thì hình rất dài, giảm độ nét để không vượt giới hạn của trình duyệt
+    const scale = Math.min(2, 16000 / el.offsetHeight);
+    return await modernScreenshot.domToBlob(el, { scale, backgroundColor: '#f1f5f3', filter: n => !n.hidden });
+  } finally {
+    document.body.classList.remove('capturing');
+    if (alive()) refit();
+  }
+}
+// Không chép được vào bộ nhớ tạm (trình duyệt cũ hoặc bị chặn) thì tải hình về máy
+async function copyReport(button, refit, alive) {
+  if (typeof modernScreenshot === 'undefined') return alert('Chưa tải được thư viện chụp hình, hãy kiểm tra mạng rồi mở lại trang.');
+  button.disabled = true;
+  button.textContent = 'Đang tạo hình…';
+  const shot = shootReport(refit, alive);
+  let done = 'Đã copy, dán vào Zalo';
+  try {
+    // Phải gọi ngay lúc bấm nút (đưa vào lời hứa của hình), chờ chụp xong mới gọi thì Safari từ chối
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': shot })]);
+  } catch (e) {
+    try {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(await shot);
+      a.download = 'bao-cao-roadshow.png';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      done = 'Đã tải hình về máy';
+    } catch (err) { done = 'Chưa tạo được hình, thử lại'; }
+  }
+  button.textContent = done;
+  button.disabled = false;
+  setTimeout(() => button.textContent = 'Copy gửi Zalo', 4000);
 }
 
 /* ---------- Đường và tên đường ---------- */
