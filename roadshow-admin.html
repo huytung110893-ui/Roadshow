@@ -22,7 +22,16 @@ input[type=number]{width:80px}
 #map{height:55vh;min-height:360px;border-radius:12px;isolation:isolate;margin-top:10px}
 input.tick{appearance:none;width:24px;height:24px;padding:0;margin:0;border:2px solid #23805f;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
 input.tick:checked{background:#23805f}input.tick:checked::after{content:'✓';color:#fff;font-weight:800;font-size:15px;line-height:1}
-.report{display:flex;gap:14px;flex-wrap:wrap}.report>.info{flex:1 1 260px;min-width:0}.rmap{flex:2 1 380px;height:320px;border-radius:12px;isolation:isolate}
+.rtitle{font-size:20px;margin:0;color:#1d6b50}.legend{gap:16px;margin-top:12px}
+.card.report{padding:20px}
+.rtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:12px;border-bottom:2px solid #23805f}.rtop h2{font-size:19px;margin:0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0 18px}.facts div{background:#f4f8f6;border-radius:12px;padding:9px 12px;color:#5d6b65;font-size:12px}.facts b{display:block;font-size:15px;color:#17211d}
+.rbody{display:flex;gap:20px;flex-wrap:wrap}.rbody>.info{flex:1 1 280px;min-width:0}.rmap{flex:2 1 400px;height:360px;border-radius:12px;isolation:isolate}
+.rsec{font-weight:800;font-size:13px;color:#1d6b50;text-transform:uppercase;margin-bottom:14px}
+.roads{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}.roads li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #e1e8e4}.roads b{flex:0 0 24px;height:24px;border-radius:50%;background:#dc2626;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
+/* In báo cáo: bỏ nút bấm, không cắt đôi khung của một shop */
+body.printing .wrap{max-width:720px}body.printing .rbody{display:block}body.printing .rmap{height:340px;margin-top:14px}body.printing .roads{max-height:none;columns:2}
+@media print{@page{margin:10mm}body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.hdr,.tabs,.wrap>.msg,#print,.leaflet-control-zoom,.leaflet-control-layers{display:none!important}.card{box-shadow:none}.report{break-inside:avoid}.roads{max-height:none;overflow:visible}}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .stat{background:#fff;border:1px solid #e1e8e4;border-radius:14px;padding:12px;color:#5d6b65;font-size:13px}
 .stat b{display:block;font-size:21px;color:#17211d;line-height:1.35}
@@ -30,7 +39,7 @@ input.tick:checked{background:#23805f}input.tick:checked::after{content:'✓';co
 .msg{padding:10px 14px;border-radius:10px;margin:10px 0;font-size:14px;background:#fdf0d5;color:#7a4a05}
 .msg.err{background:#fde2e0;color:#7a130c}.msg.ok{background:#d1f0e2;color:#14573f}.msg.check{background:#fef9c3;color:#713f12}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e1e8e4;vertical-align:top}
-.shoptable th,.shoptable td:nth-child(2) b,.shoptable button,.stop{white-space:nowrap}.shoptable th,.shoptable td{vertical-align:middle;padding:13px 12px}.shoptable th{font-size:13px;color:#5b6b64;background:#f4f8f6}.shoptable th:nth-child(n+3),.shoptable td:nth-child(n+3){text-align:center;width:13%}.shoptable th:first-child,.shoptable td:first-child{width:24px;padding-right:0}.shoptable th:last-child,.shoptable td:last-child{width:1%}
+.shoptable th,.shoptable td:nth-child(2) b,.shoptable button{white-space:nowrap}.shoptable th,.shoptable td{vertical-align:middle;padding:13px 12px}.shoptable th{font-size:13px;color:#5b6b64;background:#f4f8f6}.shoptable th:nth-child(n+3),.shoptable td:nth-child(n+3){text-align:center;width:13%}.shoptable th:first-child,.shoptable td:first-child{width:24px;padding-right:0}.shoptable th:last-child,.shoptable td:last-child{width:1%}
 .tablewrap{overflow-x:auto}tr[data-ll]{cursor:pointer}tr[data-ll]:hover{background:#f7fbf9}
 code{background:#eef3f0;padding:3px 8px;border-radius:6px;word-break:break-all}
 .chip{display:inline-block;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px;background:#e8efec;color:#44544d;white-space:nowrap}
@@ -309,27 +318,56 @@ async function reportTab() {
     $('#first').onclick = () => showTab('new');
     return;
   }
+  // Số liệu của lượt chạy mới nhất, chưa chạy thì để gạch ngang
+  const fact = (label, value) => `<div>${label}<b>${value || '—'}</b></div>`;
+  const card = (x, i) => {
+    const s = x.r.shop || {}, t = x.trip, a = x.a;
+    return `<div class="card report" data-q="${esc(norm(shopName(x.r) + ' ' + (s.address || '')))}">
+      <div class="rtop"><div><h2>${esc(shopName(x.r))}</h2>${s.address ? `<div class="muted">Địa chỉ: ${esc(s.address)}</div>` : ''}</div>
+        <span class="chip ${x.v.cls}">${x.v.label}</span></div>
+      <div class="facts">${fact('Ngày khai trương', s.opening && fmtDay(s.opening))}${fact('Người dẫn đường', t && esc(t.driver))}${fact('Bắt đầu chạy', t && new Date(t.started_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${fact('Thời gian chạy', a && a.totalMs && RS.fmtDur(a.totalMs))}${fact('Quãng đường', a && RS.fmtDist(a.meters))}${fact('Đã đi của tuyến', a && a.covered + '%')}</div>
+      ${x.v.reasons.length ? `<div class="msg check">${x.v.reasons.map(r => `<div>• ${esc(r)}</div>`).join('')}</div>` : ''}
+      <div class="rbody"><div class="info"><div class="rsec">Tuyến đường chạy Roadshow</div><div data-roads="${i}">${roadHtml(x.r)}</div></div>
+        <div class="rmap" id="rmap${i}"></div></div></div>`;
+  };
   shell(`<div class="card">
-      <div class="row muted"><span style="color:#dc2626">● Điểm trong file Excel</span><span style="color:#dc2626">━ Tuyến được giao</span><span style="color:#16a34a">━ Đã chạy đúng</span><span style="color:#ca8a04">━ Chạy lệch</span></div></div>
-    ${rows.map((x, i) => `<div class="card report" data-q="${esc(norm(shopName(x.r) + ' ' + ((x.r.shop && x.r.shop.address) || '')))}">
-      <div class="info"><h2>${esc(shopName(x.r))}</h2>
-        ${x.r.shop && x.r.shop.address ? `<div class="muted">Địa chỉ: ${esc(x.r.shop.address)}</div>` : ''}
-        <div style="margin-top:10px"><b>Tuyến đường chạy Roadshow</b><div data-roads="${i}">${roadHtml(x.r)}</div></div>
-      </div>
-      <div class="rmap" id="rmap${i}"></div></div>`).join('')}`, rows.map(x => x.r));
+      <div class="row" style="justify-content:space-between"><div><h2 class="rtitle">Báo cáo Roadshow</h2><div class="muted">Ngày lập: ${new Date().toLocaleDateString('vi-VN')}</div></div><button id="print">In / Lưu PDF</button></div>
+      <div class="stats" id="sum" style="margin-top:14px"></div>
+      <div class="row muted legend"><span style="color:#dc2626">● Điểm trong file Excel</span><span style="color:#dc2626">━ Tuyến được giao</span><span style="color:#16a34a">━ Đã chạy đúng</span><span style="color:#ca8a04">━ Chạy lệch</span></div></div>
+    ${rows.map(card).join('')}`, rows.map(x => x.r));
   my = view;
+  const bounds = rows.map(x => withShop(x.r).concat(x.a ? x.a.pts.map(p => p.ll) : []));
+  const refit = () => reportMaps.forEach((m, i) => { m.invalidateSize(); m.fitBounds(bounds[i], { padding: [25, 25], animate: false }); });
   reportMaps = rows.map((x, i) => {
     const m = RS.baseMap('rmap' + i);
     m.scrollWheelZoom.disable();   // để lăn chuột vẫn cuộn được trang
     const track = x.a ? x.a.pts : [];
-    m.fitBounds(withShop(x.r).concat(track.map(p => p.ll)), { padding: [25, 25] });
+    m.fitBounds(bounds[i], { padding: [25, 25] });
     RS.drawRoute(m, x.r.path, x.r.points, 2);   // bản đồ nhỏ nên vẽ đường mảnh
     drawTrack(m, track, 2);
     if (x.r.shop && x.r.shop.ll) RS.shopMarker(x.r.shop.ll, shopName(x.r), RS.shopHtml(x.r.shop)).addTo(m);
     return m;
   });
-  onSearch = () => { filterRows(); reportMaps.forEach(m => m.invalidateSize()); };
+  // Tổng số tính theo các shop đang hiện
+  onSearch = () => {
+    filterRows();
+    const shown = rows.filter(x => matches(x.r)), count = cls => shown.filter(x => x.v.cls === cls).length;
+    $('#sum').innerHTML = stat('Shop', shown.length) + stat('Chưa chạy', count('')) + stat('Đang chạy', shown.filter(x => x.trip && !x.trip.ended_at).length) +
+      stat('Đạt', count('good'), count('good') ? 'good' : '') + stat('Cần kiểm tra', count('bad'), count('bad') ? 'bad' : '');
+    reportMaps.forEach(m => m.invalidateSize());
+  };
   onSearch();
+  // Bản đồ phải đổi về khổ giấy và tải xong ảnh trước khi mở hộp in
+  $('#print').onclick = () => {
+    $('#print').disabled = true;
+    document.body.classList.add('printing');
+    refit();
+    setTimeout(() => {
+      if (my === view) { window.print(); $('#print').disabled = false; }
+      document.body.classList.remove('printing');
+      if (my === view) refit();
+    }, 2000);
+  };
   fillRoads(rows.map(x => x.r), my);
 }
 
@@ -358,7 +396,7 @@ function roadHtml(r) {
   const s = r.shop || {};
   if (!isExcel(r)) return roadText(s.roads) || '<span class="muted">Chưa có tên đường</span>';
   if (!s.pointRoads || s.pointRoads.length !== r.points.length) return '<span class="muted">Đang dò tên đường…</span>';
-  return s.pointRoads.map((n, i) => `<span class="stop"><b>${i + 1}.</b> ${esc(n || 'Đường chưa có tên')}</span>`).join(' → ');
+  return `<ol class="roads">${s.pointRoads.map((n, i) => `<li><b>${i + 1}</b><span>${esc(n || 'Đường chưa có tên')}</span></li>`).join('')}</ol>`;
 }
 // Đường có tên gần tọa độ nhất (trong 150 m); ngõ không tên thì lấy đường có tên ngay cạnh
 async function roadAt(p) {
