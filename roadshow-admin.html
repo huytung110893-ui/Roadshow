@@ -66,9 +66,7 @@ const RULES = {
   minCovered: 90,        // phải đi được ít nhất 90% tuyến
   maxStopMin: 15,        // một lần nghỉ không quá 15 phút
   maxLostMin: 10,        // tổng thời gian mất tín hiệu không quá 10 phút
-  maxOffMin: 10,         // tổng thời gian đi lệch tuyến không quá 10 phút
-  maxSpeedKmh: 25,       // xe đạp quảng cáo không chạy nhanh hơn mức này
-  maxFastMin: 3          // cho phép chạy nhanh tổng cộng tối đa 3 phút
+  maxOffMin: 10          // tổng thời gian đi lệch tuyến không quá 10 phút
 };
 
 const TABS = [['list', 'Tổng Quan', () => listTab()], ['report', 'Báo cáo', () => reportTab()], ['shops', 'Shop / Trung tâm', () => shopsTab()], ['new','Thêm shop +', () => editor()]];
@@ -139,32 +137,22 @@ function copyLink(button, link) {
 }
 
 /* ---------- Kiểm tra gian lận ---------- */
-// Thời gian chạy nhanh bất thường (đi xe máy thay vì đạp xe) và số lần vị trí "nhảy" xa (dấu hiệu giả GPS)
-function speedCheck(pts) {
-  let fastMs = 0, jumps = 0, from = 0;
+// Số lần vị trí "nhảy" xa đột ngột (dấu hiệu giả GPS)
+function countJumps(pts) {
+  let jumps = 0;
   for (let i = 1; i < pts.length; i++) {
     const d = RS.dist(pts[i - 1].ll, pts[i].ll), s = Math.max(1, (pts[i].t - pts[i - 1].t) / 1000);
-    if (d > 300 && d / s > 40) { jumps++; from = i; continue; }
-    if (pts[i].t - pts[i - 1].t > 90000) { from = i; continue; }
-    // Tính tốc độ trên đoạn từ 30 giây trở lên để GPS rung không bị tính nhầm
-    const ms = pts[i].t - pts[from].t;
-    if (ms >= 30000) {
-      if (RS.dist(pts[from].ll, pts[i].ll) / (ms / 1000) * 3.6 > RULES.maxSpeedKmh) fastMs += ms;
-      from = i;
-    }
+    if (d > 300 && d / s > 40) jumps++;
   }
-  return { fastMs, jumps };
+  return jumps;
 }
 // Kết luận cho một chuyến: nhãn, màu và các lý do nghi ngờ
 function judge(a, trip, full) {   // full: cùng ngày đã có lượt khác đi đủ tuyến
   if (!trip) return { label: 'Chưa chạy', cls: '', reasons: [] };
-  const ended = !!trip.ended_at, reasons = [], { fastMs, jumps } = speedCheck(a.pts);
+  const ended = !!trip.ended_at, reasons = [], jumps = countJumps(a.pts);
   const lost = a.lostMs + (a.state === 'lost' ? a.since : 0);
   const stop = Math.max(0, ...a.stops.map(s => s.end - s.start), a.state === 'rest' ? a.since : 0);
   if (jumps) reasons.push(`Vị trí nhảy bất thường ${jumps} lần (nghi giả GPS)`);
-  // Chuyến ngắn thì chỉ cần chạy nhanh quá 30% thời gian là đã đáng ngờ
-  const total = a.pts.length ? a.pts[a.pts.length - 1].t - a.pts[0].t : 0;
-  if (fastMs >= 60000 && (fastMs > RULES.maxFastMin * 60000 || fastMs > total * 0.3)) reasons.push(`Chạy nhanh hơn ${RULES.maxSpeedKmh} km/h trong ${RS.fmtDur(fastMs)}`);
   if (stop > RULES.maxStopMin * 60000) reasons.push(`Nghỉ một lần ${RS.fmtDur(stop)}`);
   if (lost > RULES.maxLostMin * 60000) reasons.push(`Mất tín hiệu ${RS.fmtDur(lost)}`);
   if (a.offMs > RULES.maxOffMin * 60000) reasons.push(`Đi lệch tuyến ${RS.fmtDur(a.offMs)}`);
