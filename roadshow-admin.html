@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Quản lý roadshow</title>
+<title>Quản lý roadshow Taskforce</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 *{box-sizing:border-box}
@@ -26,7 +26,7 @@ input.tick:checked{background:#23805f}input.tick:checked::after{content:'✓';co
 .rhead{position:relative;text-align:center}.rhead #copyimg{position:absolute;right:20px;top:50%;transform:translateY(-50%)}@media (max-width:640px){.rhead #copyimg{position:static;transform:none;margin-top:10px}}
 .card.rhead,.card.report{padding:20px}
 .rtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-bottom:12px;border-bottom:2px solid #23805f}.rtop h2{font-size:19px;margin:0}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0 18px}.facts div{background:#f4f8f6;border-radius:12px;padding:9px 12px;color:#5d6b65;font-size:12px}.facts b{display:block;font-size:15px;color:#17211d}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px;margin:14px 0 18px}.facts div{background:#f4f8f6;border-radius:12px;padding:9px 12px;color:#5d6b65;font-size:12px}.facts b{display:block;font-size:15px;color:#17211d}
 .rbody{display:flex;gap:20px;flex-wrap:wrap}.rbody>.info{flex:1 1 280px;min-width:0}.rmap{flex:2 1 400px;height:360px;border-radius:12px;isolation:isolate}
 .rsec{font-weight:800;font-size:13px;color:#1d6b50;text-transform:uppercase;margin-bottom:14px}
 .roads{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}.roads li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #e1e8e4}.roads b{flex:0 0 24px;height:24px;border-radius:50%;background:#dc2626;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
@@ -84,7 +84,7 @@ const showTab = id => { tab = id; TABS.find(t => t[0] === id)[2](); };
 
 function renderLogin(err) {
   clearInterval(timer); view++;
-  $('#app').innerHTML = `<div class="card login"><h2>Quản lý roadshow</h2>
+  $('#app').innerHTML = `<div class="card login"><h2>Quản lý roadshow Taskforce</h2>
     <input id="em" type="email" placeholder="Email" autocomplete="username">
     <input id="pw" type="password" placeholder="Mật khẩu" autocomplete="current-password">
     ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
@@ -128,7 +128,7 @@ function shell(body, routes) {
   clearInterval(timer); view++;
   if (map) { map.remove(); map = null; }
   reportMaps.forEach(m => m.remove()); reportMaps = [];
-  $('#app').innerHTML = `<div class="hdr"><h1>Quản lý roadshow</h1>${RS.demo ? '' : '<button id="out">Đăng xuất</button>'}</div>
+  $('#app').innerHTML = `<div class="hdr"><h1>Quản lý roadshow Taskforce</h1>${RS.demo ? '' : '<button id="out">Đăng xuất</button>'}</div>
     <div class="tabs">${TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('')}${routes ? `<div class="shopsearch"><input id="q" type="search" value="${esc(query)}" placeholder="Tìm shop theo tên hoặc địa chỉ" autocomplete="off" spellcheck="false"><div class="vlist" id="shoplist" hidden></div></div>` : ''}</div>
     ${RS.demo ? '<div class="msg">Đang chạy thử: dữ liệu chỉ lưu trên máy này. Muốn theo dõi điện thoại người khác thì cần cài Supabase (xem HUONG-DAN-ROADSHOW.md).</div>' : ''}${body}`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -326,13 +326,13 @@ async function reportTab() {
     return `<div class="card report" data-q="${esc(norm(shopName(x.r) + ' ' + (s.address || '')))}">
       <div class="rtop"><div><h2>${esc(shopName(x.r))}</h2>${s.address ? `<div class="muted">Địa chỉ: ${esc(s.address)}</div>` : ''}</div>
         <span class="chip ${x.v.cls}">${x.v.label}</span></div>
-      <div class="facts">${fact('Ngày khai trương', s.opening && fmtDay(s.opening))}${fact('Người dẫn đường', t ? esc(t.driver) : 'TF')}${fact('Bắt đầu chạy', t && new Date(t.started_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${fact('Thời gian chạy', a && a.totalMs && RS.fmtDur(a.totalMs))}${fact('Quãng đường', a && RS.fmtDist(a.meters))}${fact('Đã đi của tuyến', a && a.covered + '%')}</div>
+      <div class="facts">${fact('Ngày khai trương', s.opening && fmtDay(s.opening))}${fact('Người dẫn đường', t ? esc(t.driver) : 'TF')}${fact('Thời gian chạy', a && a.totalMs && RS.fmtDur(a.totalMs))}${fact('Quãng đường', a && RS.fmtDist(a.meters))}${fact('Đã đi của tuyến', a && a.covered + '%')}</div>
       ${x.v.reasons.length ? `<div class="msg check">${x.v.reasons.map(r => `<div>• ${esc(r)}</div>`).join('')}</div>` : ''}
       <div class="rbody"><div class="info"><div class="rsec">Tuyến đường chạy Roadshow</div><div data-roads="${i}">${roadHtml(x.r)}</div></div>
         <div class="rmap" id="rmap${i}"></div></div></div>`;
   };
   shell(`<div id="shot"><div class="card rhead">
-      <h2 class="rtitle">Báo cáo Roadshow</h2><div class="muted">Ngày lập: ${new Date().toLocaleDateString('vi-VN')}</div><button id="copyimg">Copy gửi Zalo</button></div>
+      <h2 class="rtitle">Báo cáo kế hoạch Roadshow</h2><div class="muted">Ngày lập: ${new Date().toLocaleDateString('vi-VN')}</div><button id="copyimg">Copy gửi Zalo</button></div>
     ${rows.map(card).join('')}</div>`, rows.map(x => x.r));
   my = view;
   const bounds = rows.map(x => withShop(x.r).concat(x.a ? x.a.pts.map(p => p.ll) : []));
