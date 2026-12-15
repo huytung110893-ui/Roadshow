@@ -325,7 +325,7 @@ async function reportTab() {
     return `<div class="card report" data-q="${esc(norm(shopName(x.r) + ' ' + (s.address || '')))}">
       <div class="rtop"><div><h2>${esc(shopName(x.r))}</h2>${s.address ? `<div class="muted">Địa chỉ: ${esc(s.address)}</div>` : ''}</div>
         <span class="chip ${x.v.cls}">${x.v.label}</span></div>
-      <div class="facts">${fact('Ngày khai trương', s.opening && fmtDay(s.opening))}${fact('Người dẫn đường', t && esc(t.driver))}${fact('Bắt đầu chạy', t && new Date(t.started_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${fact('Thời gian chạy', a && a.totalMs && RS.fmtDur(a.totalMs))}${fact('Quãng đường', a && RS.fmtDist(a.meters))}${fact('Đã đi của tuyến', a && a.covered + '%')}</div>
+      <div class="facts">${fact('Ngày khai trương', s.opening && fmtDay(s.opening))}${fact('Người dẫn đường', t ? esc(t.driver) : 'TF')}${fact('Bắt đầu chạy', t && new Date(t.started_at).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${fact('Thời gian chạy', a && a.totalMs && RS.fmtDur(a.totalMs))}${fact('Quãng đường', a && RS.fmtDist(a.meters))}${fact('Đã đi của tuyến', a && a.covered + '%')}</div>
       ${x.v.reasons.length ? `<div class="msg check">${x.v.reasons.map(r => `<div>• ${esc(r)}</div>`).join('')}</div>` : ''}
       <div class="rbody"><div class="info"><div class="rsec">Tuyến đường chạy Roadshow</div><div data-roads="${i}">${roadHtml(x.r)}</div></div>
         <div class="rmap" id="rmap${i}"></div></div></div>`;

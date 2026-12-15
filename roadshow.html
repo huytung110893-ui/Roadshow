@@ -52,7 +52,7 @@ function renderLogin(msg) {
   $('#app').innerHTML = `<div class="box"><h1>Chạy roadshow</h1>
     <div class="muted" style="text-align:center">Nhập mã tuyến quản lý gửi cho bạn.</div>
     <input id="code" placeholder="Mã tuyến" value="${RS.esc(code)}" autocapitalize="characters" autocomplete="off" style="text-transform:uppercase">
-    <input id="name" placeholder="Tên người dẫn đường" value="${RS.esc(store.get('rs_name') || '')}">
+    <input id="name" placeholder="Tên người dẫn đường" value="${RS.esc(store.get('rs_name') || 'TF')}">
     ${msg ? `<div class="err">${RS.esc(msg)}</div>` : ''}
     <button id="go">Xem tuyến đường</button></div>`;
   $('#go').onclick = () => open($('#code').value.trim().toUpperCase(), $('#name').value.trim());
