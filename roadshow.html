@@ -17,6 +17,9 @@ h1{font-size:24px;margin:0 0 4px;color:#1d6b50;text-align:center}
 input{width:100%;font:inherit;padding:14px;border:1px solid #cfd9d4;border-radius:12px;margin-top:10px}
 button,.btn{font:inherit;font-weight:700;border:0;border-radius:14px;padding:14px;background:#23805f;color:#fff;cursor:pointer;width:100%;margin-top:10px;text-align:center;text-decoration:none;display:block}
 button:disabled{opacity:.5}
+.wait{background:#8a958f}
+#toast{position:fixed;left:14px;right:14px;top:max(70px,calc(env(safe-area-inset-top) + 60px));z-index:9999;background:#7a130c;color:#fff;border-radius:14px;padding:14px 16px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35);text-align:center}
+#toast.ok{background:#1d6b50}
 .ghost{background:#e8efec;color:#1d6b50}
 .stop{background:#b42318}
 .err{background:#fde2e0;color:#7a130c;border-radius:12px;padding:10px 12px;margin-top:10px;font-size:14px}
@@ -44,7 +47,7 @@ const store = {
 const params = new URLSearchParams(location.search);
 const simulate = RS.demo && params.has('gialap'); // chạy giả lập để xem thử, chỉ có ở chế độ thử
 
-let route = null, trip = store.get('rs_trip'), queue = store.get('rs_queue') || [];
+let wasReady = null, route = null, trip = store.get('rs_trip'), queue = store.get('rs_queue') || [];
 let map, me, trail, pos = null, geoErr = '', follow = true, lastRec = 0, wasOff = false, sending = false, sendErr = false;
 
 function renderLogin(msg) {
@@ -107,8 +110,28 @@ function renderMap() {
   update();
 }
 
+// Thông báo nổi trên bản đồ, tự tắt sau vài giây
+let toastT;
+function toast(msg, ok) {
+  let t = $('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg; t.className = ok ? 'ok' : '';
+  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 6000);
+  if (navigator.vibrate) navigator.vibrate(ok ? [200] : [300, 150, 300]);
+}
+// Lý do chưa được bắt đầu (null nếu đã đủ điều kiện)
+function notReadyMsg() {
+  const place = shopLL() ? 'shop' : 'điểm đầu';
+  if (geoErr) return geoErr;
+  if (!pos) return 'Đang lấy vị trí GPS, chờ một lát rồi bấm lại.';
+  const { away, ready } = startCheck();
+  if (ready) return null;
+  return away > START_M ? `Bạn chưa đến ${place}! Còn cách ${RS.fmtDist(away)}, cần đến trong vòng ${START_M} m mới bắt đầu được.` : 'GPS chưa đủ chính xác, hãy ra chỗ thoáng rồi bấm lại.';
+}
+
 async function begin() {
-  if (!startCheck().ready) return update();
+  const why = notReadyMsg();
+  if (why) { toast(why); return update(); }
   $('#main').disabled = true;
   try {
     const id = await RS.api.start(route.code, store.get('rs_name'));
@@ -226,15 +249,20 @@ function update() {
     cls = 'warn';
     sub = away > START_M ? `Đến ${place} để bắt đầu. Bạn còn cách ${RS.fmtDist(away)} (cần trong ${START_M} m).` : 'GPS chưa đủ chính xác, hãy ra chỗ thoáng.';
   }
+  if (!trip && pos && !geoErr) {
+    if (wasReady === null && !ready) toast(notReadyMsg());
+    else if (wasReady === false && ready) toast(`Bạn đã đến ${place}. Có thể bấm "Bắt đầu ngay".`, true);
+    wasReady = ready;
+  }
   if (trip && off && !wasOff && navigator.vibrate) navigator.vibrate([300, 150, 300]);
   wasOff = off;
   b.className = cls; b.innerHTML = `${title}<small>${RS.esc(sub)}</small>`;
   $('#gps').textContent = pos ? `GPS ±${Math.round(pos.acc)} m` : '';
   $('#net').textContent = !trip ? (RS.demo ? 'Chế độ chạy thử' : '') : sendErr ? `Mất mạng, còn ${queue.length} vị trí chờ gửi` : `Đang ghi · bắt đầu ${RS.fmtTime(trip.started)}`;
   const m = $('#main');
-  m.textContent = trip ? 'Kết thúc chuyến' : 'Bắt đầu ngay';
-  m.className = trip ? 'stop' : '';
-  m.style.display = (trip ? trip.done : ready) ? '' : 'none';
+  m.textContent = trip ? 'Kết thúc chuyến' : ready ? 'Bắt đầu ngay' : away > START_M ? `Chưa đến ${place} · còn ${RS.fmtDist(away)}` : 'Chưa bắt đầu được';
+  m.className = trip ? 'stop' : ready ? '' : 'wait';
+  m.style.display = (trip ? trip.done : pos || geoErr) ? '' : 'none';
   $('#out').style.display = trip ? 'none' : '';
 }
 
