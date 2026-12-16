@@ -29,6 +29,24 @@ button:disabled{opacity:.5}
 #map{flex:1;min-height:0}
 #foot{padding:8px 12px max(10px,env(safe-area-inset-bottom));background:#fff}
 #info{display:flex;justify-content:space-between;font-size:14px;color:#5d6b65}
+/* ===== LOOK AI: chỉ đổi màu sắc, hiệu ứng (giống index.html / admin.html). Xóa khối này là về giao diện cũ ===== */
+body{min-height:100vh;background:radial-gradient(600px 420px at 0% 0%,rgba(15,107,79,.09),transparent 70%),radial-gradient(560px 420px at 100% 12%,rgba(23,149,111,.1),transparent 70%),#f1f5f3;background-attachment:fixed}
+.box{background:rgba(255,255,255,.92);border-radius:20px}
+#foot{background:rgba(255,255,255,.92)}
+input{border-radius:14px;background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus{outline:0;border-color:#23805f;box-shadow:0 0 0 3px rgba(15,107,79,.25),0 0 18px rgba(52,211,153,.35)}
+button,.btn{background:linear-gradient(90deg,#1d6b50,#3d9a79,#1d6b50) 0 0/200% 100%;animation:ai-flow 4s linear infinite;box-shadow:0 4px 14px rgba(10,79,58,.2)}
+button.ghost,.btn.ghost{background:#e8efec;box-shadow:none}
+button.stop{background:#b42318}
+button.wait{background:#8a958f;box-shadow:none}
+button.ghost,button.stop,button.wait,button:disabled{animation:none}
+#banner:not(.bad):not(.warn):not(.off){background:linear-gradient(90deg,#17604a,#52ad8b,#17604a) 0 0/200% 100%;animation:ai-flow 6s linear infinite}
+h1{font-weight:900;background:linear-gradient(90deg,#1d6b50,#23805f,#3aa57f);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;display:flex;justify-content:center;align-items:center}
+/* Ngôi sao AI bên trái tiêu đề: mờ rồi hiện rõ */
+h1::before{content:"✦";flex:none;margin-right:8px;font-size:22px;line-height:24px;color:#23805f;-webkit-text-fill-color:#23805f;animation:ai-fade 5s ease-in-out infinite}
+@keyframes ai-flow{from{background-position:200% 0}to{background-position:0 0}}
+@keyframes ai-fade{0%,100%{opacity:.15;transform:scale(.85);text-shadow:none}50%{opacity:1;transform:scale(1.3);text-shadow:0 0 12px rgba(110,231,183,.95)}}
+@media (prefers-reduced-motion:reduce){button,.btn,#banner,h1::before{animation:none}}
 .pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
 </style>
 </head>
