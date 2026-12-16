@@ -161,12 +161,12 @@ function shell(body, routes) {
   clearInterval(timer); view++;
   if (map) { map.remove(); map = null; }
   reportMaps.forEach(m => m.remove()); reportMaps = [];
-  $('#app').innerHTML = `<div class="hdr"><h1>Quản lý roadshow Taskforce</h1>${RS.demo ? '' : '<button id="out">Đăng xuất</button>'}</div>
+  $('#app').innerHTML = `<div class="hdr"><h1>Quản lý roadshow Taskforce</h1><button id="out">Đăng xuất</button></div>
     <div class="tabs">${TABS.map(t => `<button data-tab="${t[0]}" class="${t[0] === tab ? 'on' : ''}">${t[1]}</button>`).join('')}${routes ? `<div class="shopsearch"><input id="q" type="search" value="${esc(query)}" placeholder="Tìm shop theo tên hoặc địa chỉ" autocomplete="off" spellcheck="false"><div class="vlist" id="shoplist" hidden></div></div>` : ''}</div>
     ${RS.demo ? '<div class="msg">Đang chạy thử: dữ liệu chỉ lưu trên máy này. Muốn theo dõi điện thoại người khác thì cần cài Supabase (xem HUONG-DAN-ROADSHOW.md).</div>' : ''}${body}`;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   if (routes) setupShopSearch($('#q'), $('#shoplist'), routes);
-  if ($('#out')) $('#out').onclick = async () => { await RS.api.logout(); renderLogin(); };
+  $('#out').onclick = async () => { try { await RS.api.logout(); } catch (e) { /* mất mạng vẫn cho về màn đăng nhập */ } renderLogin(); };
 }
 const fail = e => shell(`<div class="msg err">Lỗi: ${esc(e.message || e)}. Nếu mới cài, hãy chạy file roadshow.sql trong Supabase.</div>`);
 
