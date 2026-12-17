@@ -59,6 +59,7 @@ h1::before{content:"✦";flex:none;margin-right:8px;font-size:22px;line-height:2
 <div id="app"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
 <script src="config.js"></script>
 <script src="roadshow-chung.js"></script>
 <script>
@@ -119,13 +120,20 @@ function renderMap() {
     <div id="foot">${RS.shopHtml(route.shop) ? `<div style="font-size:14px;margin-bottom:4px">${RS.shopHtml(route.shop)}</div>` : ''}<div id="info"><span id="gps"></span><span id="net"></span></div>
       <button id="main" style="display:none"></button><button id="out" class="ghost">Đăng xuất</button></div>`;
   $('#out').onclick = logout;
-  map = RS.baseMap('map');
+  // Xoay bản đồ bằng hai ngón tay (cần thư viện leaflet-rotate; không tải được thì bản đồ vẫn dùng bình thường)
+  const canRotate = !!(L.Map.prototype.setBearing);
+  map = RS.baseMap('map', canRotate ? { rotate: true, touchRotate: true, rotateControl: false, bearing: 0 } : {});
   RS.drawRoute(map, route.path, route.points);
   prepGuide();
   const bx = document.createElement('div'); bx.className = 'mapbtns';
-  bx.innerHTML = `<button id="bAll" title="Xem toàn tuyến">⤢</button><button id="bMe" title="Về vị trí của tôi">◎</button><button id="bVoice" title="Bật/tắt giọng nói">🔊</button>`;
+  bx.innerHTML = `<button id="bNorth" title="Xoay bản đồ về hướng Bắc" style="display:none">🧭</button><button id="bAll" title="Xem toàn tuyến">⤢</button><button id="bMe" title="Về vị trí của tôi">◎</button><button id="bVoice" title="Bật/tắt giọng nói">🔊</button>`;
   L.DomEvent.disableClickPropagation(bx); $('#map').appendChild(bx);
   $('#bMe').onclick = () => { follow = true; if (pos) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 17)); else toast('Chưa có vị trí GPS.'); };
+  if (canRotate) {
+    // Nút la bàn chỉ hiện khi bản đồ đang bị xoay, bấm để xoay về hướng Bắc
+    map.on('rotate', () => { const b = map.getBearing(); $('#bNorth').style.display = Math.abs(b % 360) > 1 ? '' : 'none'; $('#bNorth').style.transform = `rotate(${-b}deg)`; });
+    $('#bNorth').onclick = () => map.setBearing(0);
+  }
   $('#bAll').onclick = () => { follow = false; map.fitBounds(route.path, { padding: [30, 30] }); };
   $('#bVoice').onclick = () => { voiceOn = !voiceOn; store.set('rs_voice', voiceOn); $('#bVoice').className = voiceOn ? '' : 'off'; if (voiceOn) say('Đã bật giọng nói'); else speechSynthesis.cancel(); };
   $('#bVoice').className = voiceOn ? '' : 'off';
