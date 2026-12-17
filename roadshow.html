@@ -138,13 +138,22 @@ function renderMap() {
   RS.drawRoute(map, route.path, route.points);
   prepGuide();
   const bx = document.createElement('div'); bx.className = 'mapbtns';
-  bx.innerHTML = `<button id="bNorth" title="Xoay bản đồ về hướng Bắc" style="display:none">🧭</button><button id="bAll" title="Xem toàn tuyến">⤢</button><button id="bMe" title="Về vị trí của tôi">◎</button><button id="bVoice" title="Bật/tắt giọng nói">🔊</button>`;
+  bx.innerHTML = `<button id="bRot" title="Bản đồ tự xoay theo hướng đi" style="display:none">🧭</button><button id="bNorth" title="Xoay bản đồ về hướng Bắc" style="display:none;font-size:18px;font-weight:800">N</button><button id="bAll" title="Xem toàn tuyến">⤢</button><button id="bMe" title="Về vị trí của tôi">◎</button><button id="bVoice" title="Bật/tắt giọng nói">🔊</button>`;
   L.DomEvent.disableClickPropagation(bx); $('#map').appendChild(bx);
   $('#bMe').onclick = () => { follow = true; if (pos) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 17)); else toast('Chưa có vị trí GPS.'); };
   if (canRotate) {
     // Nút la bàn chỉ hiện khi bản đồ đang bị xoay, bấm để xoay về hướng Bắc
-    map.on('rotate', () => { follow = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000); const b = map.getBearing(); $('#bNorth').style.display = Math.abs(b % 360) > 1 ? '' : 'none'; $('#bNorth').style.transform = `rotate(${-b}deg)`; });
-    $('#bNorth').onclick = () => map.setBearing(0);
+    map.on('rotate', () => {
+      const b = map.getBearing();
+      $('#bNorth').style.display = Math.abs(b % 360) > 1 ? '' : 'none';
+      if (progRot) return;   // bản đồ tự xoay theo hướng đi thì không tính là người dùng đang xoay tay
+      follow = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000);
+      if (autoRot) setAutoRot(false);   // tự tay xoay thì tắt chế độ tự xoay
+    });
+    $('#bNorth').onclick = () => { if (autoRot) setAutoRot(false); map.setBearing(0); };
+    $('#bRot').style.display = '';
+    $('#bRot').onclick = () => setAutoRot(!autoRot);
+    paintRot();
   }
   $('#bAll').onclick = () => { follow = false; map.fitBounds(route.path, { padding: [30, 30] }); };
   $('#bVoice').onclick = () => { voiceOn = !voiceOn; store.set('rs_voice', voiceOn); $('#bVoice').className = voiceOn ? '' : 'off'; if (voiceOn) say('Đã bật giọng nói'); else speechSynthesis.cancel(); };
@@ -212,7 +221,32 @@ const save = () => { store.set('rs_trip', trip); store.set('rs_queue', queue.sli
 
 /* ---------- GPS ---------- */
 let gpsStarted = false;
+/* ---------- Bản đồ tự xoay theo hướng đi (hướng đi luôn ở phía trên màn hình) ---------- */
+let autoRot = store.get('rs_autorot') === true, progRot = false, hd = null, hdFrom = null;
+function paintRot() {
+  const b = $('#bRot'); if (!b) return;
+  b.style.background = autoRot ? '#1d6b50' : '#fff'; b.style.color = autoRot ? '#fff' : '#1d6b50';
+}
+function setAutoRot(on) {
+  autoRot = on; store.set('rs_autorot', on); paintRot();
+  if (on) { toast('Bản đồ sẽ tự xoay theo hướng bạn đi.', true); follow = true; turnMap(); }
+  else if (map && map.setBearing) { progRot = true; map.setBearing(0); progRot = false; }
+}
+function turnMap() {
+  if (!autoRot || hd == null || !map || !map.setBearing) return;
+  progRot = true; try { map.setBearing((360 - hd) % 360); } finally { progRot = false; }
+}
+// Hướng đi tính từ các vị trí GPS liên tiếp (đã đi quá 10 m mới tính, làm mượt để bản đồ không giật)
+function updateHeading(lat, lng) {
+  if (!hdFrom) { hdFrom = [lat, lng]; return; }
+  if (RS.dist(hdFrom, [lat, lng]) < 10) return;
+  const h = (bearing(hdFrom, [lat, lng]) + 360) % 360;
+  hd = hd == null ? h : (hd + 0.5 * angDiff(hd, h) + 360) % 360;
+  hdFrom = [lat, lng];
+  turnMap();
+}
 function onFix(lat, lng, acc) {
+  updateHeading(lat, lng);
   pos = { lat, lng, acc, t: Date.now() }; geoErr = '';
   if (!me) me = L.circleMarker([lat, lng], { radius: 9, color: '#fff', weight: 3, fillColor: '#1d4ed8', fillOpacity: 1 }).addTo(map);
   me.setLatLng([lat, lng]);
