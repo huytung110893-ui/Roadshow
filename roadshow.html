@@ -68,12 +68,13 @@ const store = {
   get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
+try { localStorage.removeItem('rs_norotate'); } catch (e) {} // bản cũ từng ghi nhớ vĩnh viễn việc tắt xoay
 const params = new URLSearchParams(location.search);
 const simulate = RS.demo && params.has('gialap'); // chạy giả lập để xem thử, chỉ có ở chế độ thử
 
 // Có lỗi bất ngờ thì hiện lên màn hình (để biết đường sửa); nếu đang bật xoay bản đồ thì thử tắt xoay rồi tải lại một lần
 window.addEventListener('error', e => {
-  if (map && L.Map.prototype.setBearing && !store.get('rs_norotate')) { store.set('rs_norotate', true); return location.reload(); }
+  if (map && L.Map.prototype.setBearing && !sessionStorage.getItem('rs_norotate')) { sessionStorage.setItem('rs_norotate', '1'); return location.reload(); }
   const b = document.getElementById('banner');
   if (b) { b.className = 'bad'; b.innerHTML = 'Có lỗi<small>' + RS.esc((e.message || '') + ' (dòng ' + e.lineno + ')') + '</small>'; }
 });
@@ -128,9 +129,9 @@ function renderMap() {
   $('#out').onclick = logout;
   // Xoay bản đồ bằng hai ngón tay (cần thư viện leaflet-rotate; không tải được thì bản đồ vẫn dùng bình thường)
   let back;
-  const canRotate = !!(L.Map.prototype.setBearing) && !store.get('rs_norotate');
+  const canRotate = !!(L.Map.prototype.setBearing) && !sessionStorage.getItem('rs_norotate');
   // Xoay bản đồ gặp sự cố trên máy này (lỗi hoặc bản đồ trắng) thì tự tắt xoay rồi tải lại, để app vẫn dùng được
-  const noRotate = () => { store.set('rs_norotate', true); location.reload(); };
+  const noRotate = () => { sessionStorage.setItem('rs_norotate', '1'); location.reload(); };
   try { map = RS.baseMap('map', canRotate ? { rotate: true, touchRotate: true, touchZoom: 'center', rotateControl: false, bearing: 0, renderer: L.svg({ padding: 1 }) } : {}); }
   catch (e) { if (canRotate) return noRotate(); throw e; }
   if (canRotate) setTimeout(() => { if (!map.getSize().y || !document.querySelector('.leaflet-tile')) noRotate(); }, 5000);
