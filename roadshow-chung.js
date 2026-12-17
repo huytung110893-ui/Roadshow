@@ -240,14 +240,20 @@ const RS = (() => {
       ? L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Bản đồ © Esri' })
       : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', referrerPolicy: 'strict-origin-when-cross-origin' }));
     // Mặc định xem ảnh vệ tinh, muốn xem đường phố thì đổi ở nút góc trên bên phải
-    const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Ảnh vệ tinh © Esri' }).addTo(m);
+    const esri = n => 'https://server.arcgisonline.com/ArcGIS/rest/services/' + n + '/MapServer/tile/{z}/{y}/{x}';
+    // Ảnh vệ tinh kèm lớp tên đường và địa danh để nhìn ra đường nào
+    const sat = L.layerGroup([
+      L.tileLayer(esri('World_Imagery'), { maxZoom: 19, maxNativeZoom: 18, attribution: 'Ảnh vệ tinh © Esri' }),
+      L.tileLayer(esri('Reference/World_Transportation'), { maxZoom: 19, maxNativeZoom: 18 }),
+      L.tileLayer(esri('Reference/World_Boundaries_and_Places'), { maxZoom: 19, maxNativeZoom: 18 })
+    ]).addTo(m);
     L.control.layers({ 'Đường phố': street, 'Vệ tinh': sat }).addTo(m);
     return m;
   }
   // Vẽ tuyến được giao: các chấm đỏ đánh số 1, 2, 3... nối với nhau bằng đường đỏ
   // points: [[lat, lng, ghi chú]]; tuyến cũ không có thì chỉ đánh dấu A và B
-  function drawRoute(layer, path, points, weight = 4) {
-    L.polyline(path, { color: '#dc2626', weight, opacity: .85, interactive: false }).addTo(layer);
+  function drawRoute(layer, path, points, weight = 7) {
+    L.polyline(path, { color: '#dc2626', weight, opacity: .9, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(layer);
     const list = points && points.length > 1 ? points : [path[0], path[path.length - 1]];
     list.forEach((p, i) => {
       const t = points && points.length > 1 ? i + 1 : 'AB'[i];

@@ -47,6 +47,9 @@ h1::before{content:"✦";flex:none;margin-right:8px;font-size:22px;line-height:2
 @keyframes ai-flow{from{background-position:200% 0}to{background-position:0 0}}
 @keyframes ai-fade{0%,100%{opacity:.15;transform:scale(.85);text-shadow:none}50%{opacity:1;transform:scale(1.3);text-shadow:0 0 12px rgba(110,231,183,.95)}}
 @media (prefers-reduced-motion:reduce){button,.btn,#banner,h1::before{animation:none}}
+.mapbtns{position:absolute;right:10px;bottom:16px;z-index:1000;display:flex;flex-direction:column;gap:8px}
+.mapbtns button{width:48px;height:48px;margin:0;padding:0;border-radius:50%;font-size:22px;background:#fff;color:#1d6b50;box-shadow:0 2px 10px rgba(0,0,0,.4);animation:none;display:flex;align-items:center;justify-content:center}
+.mapbtns button.off{color:#9aa5a0;text-decoration:line-through}
 .pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
 </style>
 </head>
@@ -106,7 +109,7 @@ const START_M = 50;
 function startCheck() {
   if (!pos) return { ready: false };
   const away = RS.dist([pos.lat, pos.lng], shopLL() || route.path[0]);
-  return { away, ready: away <= START_M && pos.acc <= 80 };
+  return { away, ready: (store.get('rs_rerun') || away <= START_M) && pos.acc <= 80 };
 }
 
 function renderMap() {
@@ -116,6 +119,14 @@ function renderMap() {
   $('#out').onclick = logout;
   map = RS.baseMap('map');
   RS.drawRoute(map, route.path, route.points);
+  prepGuide();
+  const bx = document.createElement('div'); bx.className = 'mapbtns';
+  bx.innerHTML = `<button id="bAll" title="Xem toàn tuyến">⤢</button><button id="bMe" title="Về vị trí của tôi">◎</button><button id="bVoice" title="Bật/tắt giọng nói">🔊</button>`;
+  L.DomEvent.disableClickPropagation(bx); $('#map').appendChild(bx);
+  $('#bMe').onclick = () => { follow = true; if (pos) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 17)); else toast('Chưa có vị trí GPS.'); };
+  $('#bAll').onclick = () => { follow = false; map.fitBounds(route.path, { padding: [30, 30] }); };
+  $('#bVoice').onclick = () => { voiceOn = !voiceOn; store.set('rs_voice', voiceOn); $('#bVoice').className = voiceOn ? '' : 'off'; if (voiceOn) say('Đã bật giọng nói'); else speechSynthesis.cancel(); };
+  $('#bVoice').className = voiceOn ? '' : 'off';
   if (route.shop && route.shop.ll) RS.shopMarker(route.shop.ll, route.shop.name, RS.shopHtml(route.shop)).addTo(map);
   trail = L.polyline([], { color: '#16a34a', weight: 3 }).addTo(map);
   // Mở bản đồ tại shop
@@ -148,17 +159,19 @@ function notReadyMsg() {
 }
 
 async function begin() {
+  if (window.speechSynthesis) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch (e) {} } // mở khóa âm thanh trên điện thoại
   const why = notReadyMsg();
   if (why) { toast(why); return update(); }
   $('#main').disabled = true;
   try {
     const id = await RS.api.start(route.code, store.get('rs_name'));
-    trip = { id, code: route.code, started: Date.now() };
+    trip = { id, code: route.code, started: Date.now() }; store.set('rs_rerun', false);
   } catch (e) { $('#main').disabled = false; alert('Chưa bắt đầu được. Kiểm tra mạng rồi bấm lại.'); return; }
   queue = []; lastRec = 0; follow = true; save();
   keepAwake();
   if (pos) { map.setView([pos.lat, pos.lng], 17); record(); }
   $('#main').disabled = false;
+  say('Bắt đầu tuyến ' + route.name + '. Hãy đi theo đường màu đỏ.'); toast('Đang đi tuyến: ' + route.name, true);
   update();
 }
 
@@ -168,10 +181,10 @@ async function finish() {
   await flush();
   try { if (queue.length) throw 0; await RS.api.end(trip.id); }
   catch (e) { $('#main').disabled = false; alert('Chưa gửi hết dữ liệu. Chỗ này mạng yếu, hãy thử lại sau ít phút.'); return; }
-  trip = null; save();
+  trip = null; store.set('rs_rerun', true); prepGuide(); trail.setLatLngs([]); wasReady = null; save();
   $('#main').disabled = false;
   update();
-  alert('Đã kết thúc chuyến. Cảm ơn bạn!');
+  alert('Đã kết thúc chuyến. Muốn chạy tiếp (ví dụ ngày hôm sau) thì bấm "Chạy lại".');
 }
 
 const save = () => { store.set('rs_trip', trip); store.set('rs_queue', queue.slice(-20000)); };
@@ -184,25 +197,22 @@ function onFix(lat, lng, acc) {
   me.setLatLng([lat, lng]);
   if (trip && follow) map.setView([lat, lng], Math.max(map.getZoom(), 16));
   if (trip && Date.now() - lastRec >= 5000) record();
+  if (trip) guide();
   update();
 }
 function record() {
   lastRec = Date.now();
   queue.push({ t: pos.t, lat: pos.lat, lng: pos.lng, acc: Math.round(pos.acc) });
   trail.addLatLng([pos.lat, pos.lng]);
-  checkDone();
   save();
 }
 
-// Nút Kết thúc chỉ hiện khi đã chạy hết tuyến: đi đủ tuyến (cùng mức "Đạt" của quản lý) và đã tới điểm cuối.
-// Đã hiện rồi thì giữ nguyên.
-const DONE_PERCENT = 90, END_M = 50;
-function checkDone() {
-  if (trip.done) return;
-  (trip.track = trip.track || []).push(queue[queue.length - 1]);
-  trip.covered = RS.analyze(trip.track, route).covered;
-  trip.done = trip.covered >= DONE_PERCENT && RS.dist([pos.lat, pos.lng], route.path[route.path.length - 1]) <= END_M;
-}
+// Chuyến chạy cố định 2 tiếng; nút Kết thúc chỉ hiện khi còn 10 phút cuối (tính theo thời gian, không theo tuyến).
+// Tuyến là vòng kín, chạy đi chạy lại nhiều vòng cũng được.
+const TRIP_MIN = 120, FINISH_LEFT_MIN = 10;
+const leftMs = () => trip ? trip.started + TRIP_MIN * 60000 - Date.now() : 0;
+const canFinish = () => !!trip && leftMs() <= FINISH_LEFT_MIN * 60000;
+const fmtLeft = ms => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} giờ ${m % 60} phút` : `${m} phút`; };
 function startGps() {
   if (gpsStarted) return;
   gpsStarted = true;
@@ -249,6 +259,70 @@ async function keepAwake() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && trip) keepAwake(); });
 
+/* ---------- Giọng nói dẫn đường ---------- */
+let voiceOn = store.get('rs_voice') !== false;
+function say(text) {
+  if (!voiceOn || !window.speechSynthesis) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'vi-VN'; u.rate = 1;
+    const v = speechSynthesis.getVoices().find(v => /^vi/i.test(v.lang)); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+let lap = 0, cum = [], ptIdx = [], lastIdx = 0, lastSeg = -1, said = {}, lastOK = 0, wasOffV = false, arrived = {};
+const bearing = (a, b) => Math.atan2(Math.sin((b[1] - a[1]) * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180), Math.cos(a[0] * Math.PI / 180) * Math.sin(b[0] * Math.PI / 180) - Math.sin(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.cos((b[1] - a[1]) * Math.PI / 180)) * 180 / Math.PI;
+const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
+function nearestIdx(ll, from, to) {
+  let best = -1, bd = 1e12;
+  for (let i = Math.max(0, from); i <= Math.min(route.path.length - 1, to); i++) { const d = RS.dist(ll, route.path[i]); if (d < bd) { bd = d; best = i; } }
+  return { i: best, d: bd };
+}
+function prepGuide() {
+  cum = [0]; for (let i = 1; i < route.path.length; i++) cum[i] = cum[i - 1] + RS.dist(route.path[i - 1], route.path[i]);
+  ptIdx = (route.points || []).map(p => nearestIdx([p[0], p[1]], 0, route.path.length - 1).i);
+  lastIdx = 0; lastSeg = -1; said = {}; arrived = {}; lastOK = Date.now(); lap = 0;
+}
+const pointAt = s => { const T = cum[cum.length - 1] || 1; if (s > T) s -= T; if (s < 0) s += T; let i = 0; while (i < cum.length - 1 && cum[i] < s) i++; return route.path[i]; }; // điểm trên tuyến cách đầu s mét
+function guide() {
+  if (!pos || pos.acc > 80 || !cum.length) return;
+  const ll = [pos.lat, pos.lng];
+  let n = nearestIdx(ll, lastIdx - 10, lastIdx + 80);
+  // Không cần đi đúng thứ tự: bạn đang đứng trên đoạn nào của tuyến thì app theo đoạn đó
+  if (n.d > 25) { const g = nearestIdx(ll, 0, route.path.length - 1); if (g.d < n.d) { n = g; if (Math.abs(g.i - lastIdx) > 80) { said = {}; lastOK = Date.now(); } } }
+  // Sắp hết một vòng mà đã về gần điểm đầu thì sang vòng mới, tính lại từ đầu
+  if (lastIdx > route.path.length - 40) {
+    const w = nearestIdx(ll, 0, 40);
+    if (w.d < n.d && w.d <= 60) { n = w; lap++; said = {}; arrived = {}; lastSeg = -1; lastIdx = 0; toast('Bắt đầu vòng ' + (lap + 1), true); say('Bắt đầu vòng ' + (lap + 1)); }
+  }
+  if (n.d <= 60) lastIdx = n.i;
+  const S = cum[lastIdx], off = RS.distToPath(ll, route.path) > route.off_m, pts = route.points || [];
+  // Đoạn đang đi: từ điểm k đến điểm k+1
+  let seg = -1; ptIdx.forEach((ix, k) => { if (ix <= lastIdx) seg = k; });
+  if (!off && seg !== lastSeg && seg >= 0) {
+    lastSeg = seg;
+    if (pts[seg + 1]) { toast(`Đang đi đoạn ${seg + 1} → ${seg + 2}`, true); say(`Đang đi từ điểm ${seg + 1} đến điểm ${seg + 2}`); }
+  }
+  pts.forEach((p, k) => { if (!arrived[k] && k > 0 && RS.dist(ll, [p[0], p[1]]) <= 25) { arrived[k] = 1; say(k === pts.length - 1 ? 'Bạn đã đến điểm cuối' : `Đã đến điểm ${k + 1}`); } });
+  if (off !== wasOffV) { wasOffV = off; say(off ? 'Bạn đang đi lệch tuyến. Hãy quay lại đường màu đỏ.' : 'Đã trở lại đúng tuyến.'); lastOK = Date.now(); }
+  if (off) return;
+  // Tìm chỗ rẽ sắp tới trong 120 m
+  let turn = null;
+  for (let s = 10; s <= 120 && !turn; s += 5) {
+    const d = angDiff(bearing(pointAt(S + s - 25), pointAt(S + s)), bearing(pointAt(S + s), pointAt(S + s + 25)));
+    if (Math.abs(d) >= 40) turn = { s, d };
+  }
+  if (turn) {
+    const key = Math.round((S + turn.s) / 25), what = Math.abs(turn.d) >= 150 ? 'quay đầu' : turn.d > 0 ? 'rẽ phải' : 'rẽ trái';
+    const stage = turn.s <= 35 ? 2 : 1;
+    if (!said[key] || said[key] < stage) {
+      said[key] = stage; lastOK = Date.now();
+      const msg = stage === 2 ? `${what[0].toUpperCase() + what.slice(1)} ngay` : `Phía trước khoảng ${Math.round(turn.s / 10) * 10} mét, chuẩn bị ${what}`;
+      say(msg); toast(msg, true);
+    }
+  } else if (Date.now() - lastOK > 15 * 60000) { lastOK = Date.now(); say('Bạn đang đi đúng tuyến. Tiếp tục đi thẳng.'); }
+}
+
 function update() {
   const b = $('#banner'); if (!b) return;
   const d = pos ? RS.distToPath([pos.lat, pos.lng], route.path) : null;
@@ -259,8 +333,8 @@ function update() {
   else if (!pos) { cls = 'warn'; sub = 'Đang lấy vị trí GPS…'; }
   else if (trip) {
     if (off) { cls = 'off'; title = `LỆCH TUYẾN ${RS.fmtDist(d)}`; sub = 'Quay lại đường màu đỏ.'; }
-    else if (trip.done) { title = 'Đã chạy hết tuyến ✓'; sub = 'Bấm "Kết thúc chuyến".'; }
-    else { title = 'Đúng tuyến ✓'; sub = `Đã đi ${trip.covered || 0}% tuyến. Giữ màn hình sáng, không tắt app.`; }
+    else if (canFinish()) { title = 'Sắp hết giờ ✓'; sub = `Còn ${fmtLeft(leftMs())}. Bấm "Kết thúc chuyến" khi xong.`; }
+    else { title = 'Đúng tuyến ✓'; sub = `Tuyến ${route.name}${lastSeg >= 0 && (route.points || [])[lastSeg + 1] ? ' · đoạn ' + (lastSeg + 1) + '→' + (lastSeg + 2) : ''} · vòng ${lap + 1} · còn ${fmtLeft(leftMs())}. Giữ màn hình sáng, không tắt app.`; }
   }
   else if (ready) sub = `Bạn đang ở ${place}. Bấm "Bắt đầu ngay", rồi đi theo đường màu đỏ, lần lượt qua các chấm đỏ.`;
   else {
@@ -278,9 +352,9 @@ function update() {
   $('#gps').textContent = pos ? `GPS ±${Math.round(pos.acc)} m` : '';
   $('#net').textContent = !trip ? (RS.demo ? 'Chế độ chạy thử' : '') : sendErr ? `Mất mạng, còn ${queue.length} vị trí chờ gửi` : `Đang ghi · bắt đầu ${RS.fmtTime(trip.started)}`;
   const m = $('#main');
-  m.textContent = trip ? 'Kết thúc chuyến' : ready ? 'Bắt đầu ngay' : away > START_M ? `Chưa đến ${place} · còn ${RS.fmtDist(away)}` : 'Chưa bắt đầu được';
+  m.textContent = trip ? 'Kết thúc chuyến' : ready ? (store.get('rs_rerun') ? 'Chạy lại' : 'Bắt đầu ngay') : away > START_M ? `Chưa đến ${place} · còn ${RS.fmtDist(away)}` : 'Chưa bắt đầu được';
   m.className = trip ? 'stop' : ready ? '' : 'wait';
-  m.style.display = (trip ? trip.done : pos || geoErr) ? '' : 'none';
+  m.style.display = (trip ? canFinish() : pos || geoErr) ? '' : 'none';
   $('#out').style.display = trip ? 'none' : '';
 }
 
