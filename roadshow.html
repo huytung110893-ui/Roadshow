@@ -49,7 +49,9 @@ h1::before{content:"✦";flex:none;margin-right:8px;font-size:22px;line-height:2
 @media (prefers-reduced-motion:reduce){button,.btn,#banner,h1::before{animation:none}}
 .mapbtns{position:absolute;right:10px;bottom:16px;z-index:1000;display:flex;flex-direction:column;gap:8px}
 .mapbtns button{width:48px;height:48px;margin:0;padding:0;border-radius:50%;font-size:22px;background:#fff;color:#1d6b50;box-shadow:0 2px 10px rgba(0,0,0,.4);animation:none;display:flex;align-items:center;justify-content:center}
-.mapbtns button.off{color:#9aa5a0;text-decoration:line-through}
+.mapbtns button{transition:width .15s,height .15s,font-size .15s}
+#bVoice{width:64px;height:64px;font-size:32px;margin-right:-8px;background:#d1f0e2}
+#bVoice.off{width:38px;height:38px;font-size:17px;margin-right:0;color:#9aa5a0;background:#fff;text-decoration:line-through}
 .pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
 </style>
 </head>
