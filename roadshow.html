@@ -47,11 +47,13 @@ h1::before{content:"✦";flex:none;margin-right:8px;font-size:22px;line-height:2
 @keyframes ai-flow{from{background-position:200% 0}to{background-position:0 0}}
 @keyframes ai-fade{0%,100%{opacity:.15;transform:scale(.85);text-shadow:none}50%{opacity:1;transform:scale(1.3);text-shadow:0 0 12px rgba(110,231,183,.95)}}
 @media (prefers-reduced-motion:reduce){button,.btn,#banner,h1::before{animation:none}}
-.mapbtns{position:absolute;right:10px;bottom:16px;z-index:1000;display:flex;flex-direction:column;gap:8px}
-.mapbtns button{width:48px;height:48px;margin:0;padding:0;border-radius:50%;font-size:22px;background:#fff;color:#1d6b50;box-shadow:0 2px 10px rgba(0,0,0,.4);animation:none;display:flex;align-items:center;justify-content:center}
-.mapbtns button{transition:width .15s,height .15s,font-size .15s}
-#bVoice{width:64px;height:64px;font-size:32px;margin-right:-8px;background:#d1f0e2}
-#bVoice.off{width:38px;height:38px;font-size:17px;margin-right:0;color:#9aa5a0;background:#fff;text-decoration:line-through}
+.mapbtns{position:absolute;right:10px;bottom:16px;z-index:1000;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.mapbtns button{width:auto;height:44px;margin:0;padding:0 14px 0 10px;border-radius:22px;font-size:14px;font-weight:700;white-space:nowrap;gap:6px;background:#fff;color:#1d6b50;box-shadow:0 2px 10px rgba(0,0,0,.4);animation:none;display:flex;align-items:center;justify-content:center;transition:height .15s,font-size .15s}
+.mapbtns button i{font-style:normal;font-size:20px;line-height:1}
+#bVoice{height:56px;font-size:17px;padding:0 18px 0 14px;background:#d1f0e2}
+#bVoice i{font-size:26px}
+#bVoice.off{height:38px;font-size:13px;padding:0 12px 0 8px;color:#6b7771;background:#fff}
+#bVoice.off i{font-size:17px}
 .pin{width:26px;height:26px;border-radius:50%;border:2px solid #fff;color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px rgba(0,0,0,.4)}
 </style>
 </head>
@@ -124,12 +126,12 @@ function startCheck() {
 
 // Chân trang: dòng 1 tên shop + GPS (liên kết Google Maps nằm bên phải), dòng 2 địa chỉ
 function footShop() {
-  const s = route.shop; if (!s) return '<div id="gpsrow" style="font-size:14px"><span id="gps"></span></div>';
+  const s = route.shop || {};
   const url = /^https?:\/\//i.test(s.link || '') ? s.link : s.ll ? `https://www.google.com/maps/search/?api=1&query=${s.ll[0]},${s.ll[1]}` : '';
-  return `<div style="font-size:14px;margin-bottom:4px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
-    <span><b>${RS.esc(s.name || route.name)}</b><span id="gps" class="muted"></span></span>
-    ${url ? `<a href="${RS.esc(url)}" target="_blank" rel="noopener" style="white-space:nowrap">Mở Google Maps</a>` : ''}</div>
-    ${s.address ? `<div class="muted">${RS.esc(s.address)}</div>` : ''}</div>`;
+  return `<div style="font-size:14px;margin-bottom:6px"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+    <span><b>${RS.esc(s.name || route.name)}</b><span id="gps" class="muted"></span></span><span id="net" class="muted" style="text-align:right"></span></div>
+    ${s.address ? `<div class="muted">${RS.esc(s.address)}</div>` : ''}
+    ${url ? `<div style="margin-top:2px"><a href="${RS.esc(url)}" target="_blank" rel="noopener">Mở Google Maps</a></div>` : ''}</div>`;
 }
 
 /* ---------- Tên đường đang đi (hỏi máy chủ bản đồ OSRM, 10 giây một lần) ---------- */
@@ -148,7 +150,7 @@ async function lookupRoad() {
 
 function renderMap() {
   $('#app').innerHTML = `<div id="banner"></div><div id="map"></div>
-    <div id="foot">${footShop()}<div id="info"><span id="net"></span></div>
+    <div id="foot">${footShop()}
       <button id="main" style="display:none"></button><button id="out" class="ghost">Đăng xuất</button></div>`;
   $('#out').onclick = logout;
   // Xoay bản đồ bằng hai ngón tay (cần thư viện leaflet-rotate; không tải được thì bản đồ vẫn dùng bình thường)
@@ -162,9 +164,16 @@ function renderMap() {
   RS.drawRoute(map, route.path, route.points);
   prepGuide();
   const bx = document.createElement('div'); bx.className = 'mapbtns';
-  bx.innerHTML = `<button id="bRot" title="Bản đồ tự xoay theo hướng đi" style="display:none">🧭</button><button id="bNorth" title="Xoay bản đồ về hướng Bắc" style="display:none;font-size:18px;font-weight:800">N</button><button id="bAll" title="Xem toàn tuyến">⤢</button><button id="bMe" title="Về vị trí của tôi">◎</button><button id="bVoice" title="Bật/tắt giọng nói">🔊</button>`;
+  bx.innerHTML = `<button id="bRot" title="Bản đồ tự xoay theo hướng đi" style="display:none"><i>🧭</i>Tự xoay</button><button id="bNorth" title="Xoay bản đồ về hướng Bắc" style="display:none"><i style="font-weight:800">N</i>Hướng Bắc</button><button id="bAll" title="Xem toàn tuyến"><i>⤢</i>Cả tuyến</button><button id="bMe" title="Về vị trí của tôi"></button><button id="bVoice" title="Bật/tắt giọng nói"></button>`;
   L.DomEvent.disableClickPropagation(bx); $('#map').appendChild(bx);
-  $('#bMe').onclick = () => { follow = true; if (pos) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 17)); else toast('Chưa có vị trí GPS.'); };
+  // Bám vị trí: bật = bản đồ luôn theo bạn (nút xanh), tắt = bản đồ đứng yên cho bạn xem (nút trắng)
+  $('#bMe').onclick = () => {
+    clearTimeout(back);
+    if (follow) { follow = false; paintFollow(); return; }
+    follow = true; paintFollow();
+    if (pos) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 17)); else toast('Chưa có vị trí GPS.');
+  };
+  setInterval(paintFollow, 500);
   if (canRotate) {
     // Nút la bàn chỉ hiện khi bản đồ đang bị xoay, bấm để xoay về hướng Bắc
     map.on('rotate', () => {
@@ -180,8 +189,8 @@ function renderMap() {
     paintRot();
   }
   $('#bAll').onclick = () => { follow = false; map.fitBounds(route.path, { padding: [30, 30] }); };
-  $('#bVoice').onclick = () => { voiceOn = !voiceOn; store.set('rs_voice', voiceOn); $('#bVoice').className = voiceOn ? '' : 'off'; if (voiceOn) say('Đã bật giọng nói'); else speechSynthesis.cancel(); };
-  $('#bVoice').className = voiceOn ? '' : 'off';
+  $('#bVoice').onclick = () => { voiceOn = !voiceOn; store.set('rs_voice', voiceOn); paintVoice(); if (voiceOn) say('Đã bật giọng nói'); else speechSynthesis.cancel(); };
+  paintVoice();
   if (route.shop && route.shop.ll) RS.shopMarker(route.shop.ll, route.shop.name, RS.shopHtml(route.shop)).addTo(map);
   trail = L.polyline([], { color: '#16a34a', weight: 3 }).addTo(map);
   // Mở bản đồ tại shop
@@ -249,7 +258,8 @@ let gpsStarted = false;
 let autoRot = store.get('rs_autorot') === true, progRot = false, hd = null, hdFrom = null;
 function paintRot() {
   const b = $('#bRot'); if (!b) return;
-  b.style.background = autoRot ? '#1d6b50' : '#fff'; b.style.color = autoRot ? '#fff' : '#1d6b50';
+  b.innerHTML = autoRot ? '<i>🧭</i>Tự xoay: bật' : '<i>🧭</i>Tự xoay: tắt';
+  b.style.background = autoRot ? '#1d6b50' : '#fff'; b.style.color = autoRot ? '#fff' : '#6b7771';
 }
 function setAutoRot(on) {
   autoRot = on; store.set('rs_autorot', on); paintRot();
@@ -340,6 +350,17 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && tr
 
 /* ---------- Giọng nói dẫn đường ---------- */
 let voiceOn = store.get('rs_voice') !== false;
+function paintFollow() {
+  const b = $('#bMe'); if (!b) return;
+  const t = follow ? '<i>◎</i>Bám vị trí: bật' : '<i>◎</i>Bám vị trí: tắt';
+  if (b.dataset.s !== t) { b.dataset.s = t; b.innerHTML = t; }
+  b.style.background = follow ? '#1d6b50' : '#fff'; b.style.color = follow ? '#fff' : '#6b7771';
+}
+function paintVoice() {
+  const b = $('#bVoice'); if (!b) return;
+  b.className = voiceOn ? '' : 'off';
+  b.innerHTML = voiceOn ? '<i>🔊</i>Giọng nói: bật' : '<i>🔇</i>Giọng nói: tắt';
+}
 function say(text) {
   if (!voiceOn || !window.speechSynthesis) return;
   try {
