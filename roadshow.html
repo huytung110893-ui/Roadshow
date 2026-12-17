@@ -71,6 +71,12 @@ const store = {
 const params = new URLSearchParams(location.search);
 const simulate = RS.demo && params.has('gialap'); // chạy giả lập để xem thử, chỉ có ở chế độ thử
 
+// Có lỗi bất ngờ thì hiện lên màn hình (để biết đường sửa); nếu đang bật xoay bản đồ thì thử tắt xoay rồi tải lại một lần
+window.addEventListener('error', e => {
+  if (map && L.Map.prototype.setBearing && !store.get('rs_norotate')) { store.set('rs_norotate', true); return location.reload(); }
+  const b = document.getElementById('banner');
+  if (b) { b.className = 'bad'; b.innerHTML = 'Có lỗi<small>' + RS.esc((e.message || '') + ' (dòng ' + e.lineno + ')') + '</small>'; }
+});
 let wasReady = null, route = null, trip = store.get('rs_trip'), queue = store.get('rs_queue') || [];
 let map, me, trail, pos = null, geoErr = '', follow = true, lastRec = 0, wasOff = false, sending = false, sendErr = false;
 
@@ -121,8 +127,12 @@ function renderMap() {
       <button id="main" style="display:none"></button><button id="out" class="ghost">Đăng xuất</button></div>`;
   $('#out').onclick = logout;
   // Xoay bản đồ bằng hai ngón tay (cần thư viện leaflet-rotate; không tải được thì bản đồ vẫn dùng bình thường)
-  const canRotate = !!(L.Map.prototype.setBearing);
-  map = RS.baseMap('map', canRotate ? { rotate: true, touchRotate: true, rotateControl: false, bearing: 0 } : {});
+  const canRotate = !!(L.Map.prototype.setBearing) && !store.get('rs_norotate');
+  // Xoay bản đồ gặp sự cố trên máy này (lỗi hoặc bản đồ trắng) thì tự tắt xoay rồi tải lại, để app vẫn dùng được
+  const noRotate = () => { store.set('rs_norotate', true); location.reload(); };
+  try { map = RS.baseMap('map', canRotate ? { rotate: true, touchRotate: true, rotateControl: false, bearing: 0 } : {}); }
+  catch (e) { if (canRotate) return noRotate(); throw e; }
+  if (canRotate) setTimeout(() => { if (!map.getSize().y || !document.querySelector('.leaflet-tile')) noRotate(); }, 5000);
   RS.drawRoute(map, route.path, route.points);
   prepGuide();
   const bx = document.createElement('div'); bx.className = 'mapbtns';
