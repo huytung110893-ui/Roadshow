@@ -127,10 +127,11 @@ function renderMap() {
       <button id="main" style="display:none"></button><button id="out" class="ghost">Đăng xuất</button></div>`;
   $('#out').onclick = logout;
   // Xoay bản đồ bằng hai ngón tay (cần thư viện leaflet-rotate; không tải được thì bản đồ vẫn dùng bình thường)
+  let back;
   const canRotate = !!(L.Map.prototype.setBearing) && !store.get('rs_norotate');
   // Xoay bản đồ gặp sự cố trên máy này (lỗi hoặc bản đồ trắng) thì tự tắt xoay rồi tải lại, để app vẫn dùng được
   const noRotate = () => { store.set('rs_norotate', true); location.reload(); };
-  try { map = RS.baseMap('map', canRotate ? { rotate: true, touchRotate: true, rotateControl: false, bearing: 0 } : {}); }
+  try { map = RS.baseMap('map', canRotate ? { rotate: true, touchRotate: true, touchZoom: 'center', rotateControl: false, bearing: 0, renderer: L.svg({ padding: 1 }) } : {}); }
   catch (e) { if (canRotate) return noRotate(); throw e; }
   if (canRotate) setTimeout(() => { if (!map.getSize().y || !document.querySelector('.leaflet-tile')) noRotate(); }, 5000);
   RS.drawRoute(map, route.path, route.points);
@@ -141,7 +142,7 @@ function renderMap() {
   $('#bMe').onclick = () => { follow = true; if (pos) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 17)); else toast('Chưa có vị trí GPS.'); };
   if (canRotate) {
     // Nút la bàn chỉ hiện khi bản đồ đang bị xoay, bấm để xoay về hướng Bắc
-    map.on('rotate', () => { const b = map.getBearing(); $('#bNorth').style.display = Math.abs(b % 360) > 1 ? '' : 'none'; $('#bNorth').style.transform = `rotate(${-b}deg)`; });
+    map.on('rotate', () => { follow = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000); const b = map.getBearing(); $('#bNorth').style.display = Math.abs(b % 360) > 1 ? '' : 'none'; $('#bNorth').style.transform = `rotate(${-b}deg)`; });
     $('#bNorth').onclick = () => map.setBearing(0);
   }
   $('#bAll').onclick = () => { follow = false; map.fitBounds(route.path, { padding: [30, 30] }); };
@@ -152,7 +153,6 @@ function renderMap() {
   // Mở bản đồ tại shop
   if (shopLL()) map.setView(shopLL(), 16); else map.fitBounds(route.path, { padding: [30, 30] });
   // Kéo bản đồ để xem thì tạm ngừng bám theo, 10 giây sau tự quay về vị trí đang chạy
-  let back;
   map.on('dragstart', () => { follow = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000); });
   $('#main').onclick = () => trip ? finish() : begin();
   startGps();
