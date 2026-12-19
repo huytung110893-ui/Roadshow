@@ -75,13 +75,12 @@ input.tick:focus{box-shadow:none}
 /* Ngôi sao AI bên trái tiêu đề: mờ rồi hiện rõ */
 .hdr h1,.login h2,.rhead .rtitle{display:flex;align-items:center}
 .login h2,.rhead .rtitle{justify-content:center}
-.hdr h1::before,.login h2::before,.rhead .rtitle::before{content:"✦";flex:none;margin-right:8px;font-size:22px;line-height:24px;color:#d1fae5;-webkit-text-fill-color:#d1fae5;animation:ai-fade 5s ease-in-out infinite}
-.login h2::before,.rhead .rtitle::before{color:#23805f;-webkit-text-fill-color:#23805f}
+.hdr h1::before,.login h2::before{content:"✦";flex:none;margin-right:8px;font-size:22px;line-height:24px;color:#d1fae5;-webkit-text-fill-color:#d1fae5;animation:ai-fade 5s ease-in-out infinite}
+.login h2::before{color:#23805f;-webkit-text-fill-color:#23805f}
 @keyframes ai-flow{from{background-position:200% 0}to{background-position:0 0}}
 @keyframes ai-fade{0%,100%{opacity:.15;transform:scale(.85);text-shadow:none}50%{opacity:1;transform:scale(1.3);text-shadow:0 0 12px rgba(110,231,183,.95)}}
-@media (prefers-reduced-motion:reduce){.hdr,button,.tabs button.on,.hdr h1::before,.login h2::before,.rhead .rtitle::before{animation:none}}
+@media (prefers-reduced-motion:reduce){.hdr,button,.tabs button.on,.hdr h1::before,.login h2::before{animation:none}}
 /* Ảnh chụp báo cáo gửi Zalo: bỏ hiệu ứng cho hình sạch */
-body.capturing .rhead .rtitle::before{animation:none;opacity:1;transform:none}
 body.capturing .card{background:#fff}
 </style>
 </head>
