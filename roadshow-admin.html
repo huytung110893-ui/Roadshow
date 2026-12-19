@@ -358,14 +358,14 @@ async function reportTab() {
     $('#first').onclick = () => showTab('new');
     return;
   }
-  // Số liệu của lượt chạy mới nhất, chưa chạy thì để gạch ngang
+  // Thời gian chạy cộng mọi lượt (giống tab Tổng quan); các số khác là của lượt mới nhất. Chưa chạy thì để gạch ngang
   const fact = (label, value) => `<div>${label}<b>${value || '—'}</b></div>`;
   const card = (x, i) => {
     const s = x.r.shop || {}, t = x.trip, a = x.a;
     return `<div class="card report" data-q="${esc(norm(shopName(x.r) + ' ' + (s.address || '')))}">
       <div class="rtop"><div><h2>${esc(shopName(x.r))}</h2>${s.address ? `<div class="muted">Địa chỉ: ${esc(s.address)}</div>` : ''}</div>
         <span class="chip ${x.v.cls}">${x.v.label}</span></div>
-      <div class="facts">${fact('Ngày khai trương', s.opening && fmtDay(s.opening))}${fact('Người dẫn đường', t ? esc(t.driver) : 'TF')}${fact('Thời gian chạy', a && a.totalMs && RS.fmtDur(a.totalMs))}${fact('Quãng đường', a && RS.fmtDist(a.meters))}${fact('Đã đi của tuyến', a && a.covered + '%')}</div>
+      <div class="facts">${fact('Ngày khai trương', s.opening && fmtDay(s.opening))}${fact('Người dẫn đường', t ? esc(t.driver) : 'TF')}${fact('Thời gian chạy', x.ran && RS.fmtDur(x.ran) + (x.count > 1 ? ` (${x.count} lượt)` : ''))}${fact('Quãng đường', a && RS.fmtDist(a.meters))}${fact('Đã đi của tuyến', a && a.covered + '%')}</div>
       ${x.v.reasons.length ? `<div class="msg check">${x.v.reasons.map(r => `<div>• ${esc(r)}</div>`).join('')}</div>` : ''}
       <div class="rbody"><div class="info"><div class="rsec">Tuyến đường chạy Roadshow</div><div data-roads="${i}">${roadHtml(x.r)}</div></div>
         <div class="rmap" id="rmap${i}"></div></div></div>`;
