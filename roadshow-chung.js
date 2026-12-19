@@ -162,15 +162,105 @@ const RS = (() => {
     const url = /^https?:\/\//i.test(s.link || '') ? s.link : s.ll ? `https://www.google.com/maps/search/?api=1&query=${s.ll[0]},${s.ll[1]}` : '';
     return [s.name ? `<b>${esc(s.name)}</b>` : '', esc(s.address || ''), url ? `<a href="${esc(url)}" target="_blank" rel="noopener">Mở Google Maps</a>` : ''].filter(Boolean).join(' · ');
   }
+  // Ký hiệu shop: tên trong vòng tròn có dấu + xanh, kèm mũi tên chỉ về đúng tọa độ.
+  // Vòng tên tự chọn chỗ trống quanh tọa độ để không che điểm xuất phát, các điểm đánh số và tuyến đường.
   function shopMarker(ll, name, popup) {
-    // Giống app treo phướn: dấu + xanh nằm đúng tọa độ, tên shop trong vòng tròn phía trên có mũi tên chỉ xuống
-    const html = `<div style="position:relative">
-      <div title="${esc(name || 'Shop')}" style="position:absolute;left:-31px;top:-93px;width:62px;height:62px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(255,255,255,.92);color:#1250dc;font-weight:800;font-size:10px;line-height:1.2;border-radius:50%;border:2px solid #1250dc;box-shadow:0 2px 6px rgba(0,0,0,.35)"><span style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:52px;overflow-wrap:anywhere">${esc(name || 'Shop')}</span></div>
-      <svg width="10" height="16" style="position:absolute;left:-5px;top:-31px;overflow:visible;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))"><path d="M5 0V10M1 8l4 8 4-8z" stroke="#fff" stroke-width="5" stroke-linejoin="round" fill="#fff"/><path d="M5 0V10M1 8l4 8 4-8z" stroke="#1250dc" stroke-width="1.5" fill="#1250dc"/></svg>
-      <svg width="30" height="30" viewBox="0 0 30 30" style="position:absolute;left:-15px;top:-15px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))"><path d="M11 2h8v9h9v8h-9v9h-8v-9H2v-8h9z" fill="#1250dc" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg></div>`;
-    const m = L.marker(ll, { zIndexOffset: 500, icon: L.divIcon({ className: '', iconSize: [0, 0], popupAnchor: [0, -18], html }) });
+    const m = L.marker(ll, { zIndexOffset: 500, icon: L.divIcon({ className: '', iconSize: [0, 0], popupAnchor: [0, -18], html: '' }) });
+    m.rsShop = name || 'Shop';
     if (popup) m.bindPopup(popup);
-    return m;
+    return m.on('add', () => watchLabels(m._map));
+  }
+  const LABEL_R = 31, PLUS_R = 11, PLUS_AT = 37, PIN_R = 14, CELL = 6, REACH = 280;
+  // Xếp lại vòng tên mỗi khi phóng to, di chuyển, xoay bản đồ hoặc có lớp vẽ mới
+  function watchLabels(map) {
+    if (!map.rsLabels) {
+      const st = map.rsLabels = { spots: {}, waiting: false };
+      st.ask = () => {
+        if (st.waiting) return;
+        st.waiting = true;
+        queueMicrotask(() => { st.waiting = false; if (map._loaded && map._mapPane) placeLabels(map); });
+      };
+      map.on('zoomend moveend resize rotate', st.ask);
+      map.on('layeradd layerremove', e => { if (!(e.layer instanceof L.Popup) && !(e.layer instanceof L.Tooltip && !e.layer.options.permanent)) st.ask(); });
+    }
+    map.rsLabels.ask();
+  }
+  function placeLabels(map) {
+    const size = map.getSize(), px = ll => map.latLngToContainerPoint(ll);
+    const area = L.bounds([-REACH, -REACH], [size.x + REACH, size.y + REACH]);
+    const shops = [], pins = [], boxes = [], cells = new Map();
+    const addLine = lls => {
+      if (!lls.length) return;
+      if (Array.isArray(lls[0])) return lls.forEach(addLine);
+      const p = lls.map(px);
+      for (let i = 1; i < p.length; i++) {
+        const s = L.LineUtil.clipSegment(p[i - 1], p[i], area);
+        if (!s) continue;
+        const n = Math.max(1, Math.ceil(s[0].distanceTo(s[1]) / CELL));
+        for (let k = 0; k <= n; k++) {
+          const x = s[0].x + (s[1].x - s[0].x) * k / n, y = s[0].y + (s[1].y - s[0].y) * k / n;
+          cells.set(Math.round(x / CELL) + ',' + Math.round(y / CELL), { x, y });
+        }
+      }
+    };
+    const frame = map.getContainer().getBoundingClientRect();
+    map.eachLayer(l => {
+      if (l.rsShop) shops.push({ m: l, p: px(l.getLatLng()) });
+      else if (l instanceof L.Polyline) addLine(l.getLatLngs());
+      else if (l instanceof L.CircleMarker) pins.push({ p: px(l.getLatLng()), r: l.getRadius() + 2 });
+      else if (l instanceof L.Marker) pins.push({ p: px(l.getLatLng()), r: PIN_R });
+      else if (l instanceof L.Tooltip && l.options.permanent && l.getElement()) {
+        const b = l.getElement().getBoundingClientRect();
+        boxes.push([b.left - frame.left, b.top - frame.top, b.right - frame.left, b.bottom - frame.top]);
+      }
+    });
+    const far = (x, y, q) => Math.hypot(x - q.x, y - q.y);
+    const placed = [];
+    shops.forEach(({ m, p }) => {
+      const near = [...cells.values()].filter(c => far(p.x, p.y, c) < REACH);
+      const nearPins = pins.filter(c => far(p.x, p.y, c.p) < REACH)
+        .concat(shops.filter(s => s.m !== m && far(p.x, p.y, s.p) < REACH).map(s => ({ p: s.p, r: 7 })));
+      const key = String(m.getLatLng()), old = map.rsLabels.spots[key];
+      let best = null;
+      for (const d of [64, 80, 100, 125, 155, 190]) for (let a = 0; a < 360; a += 15) {
+        const ux = Math.sin(rad(a)), uy = -Math.cos(rad(a));   // a = 0 là phía trên
+        const x = p.x + ux * d, y = p.y + uy * d, sx = p.x + ux * (d + PLUS_AT), sy = p.y + uy * (d + PLUS_AT);
+        const hit = (q, r) => far(x, y, q) < LABEL_R + r || far(sx, sy, q) < PLUS_R + r;
+        // Ưu tiên gần tọa độ và nằm phía trên; giữ chỗ cũ nếu vẫn tốt để vòng tên không nhảy qua lại
+        let cost = d * .15 + (1 - Math.cos(rad(a))) * 2 - (old && old.a === a && old.d === d ? 6 : 0);
+        for (const c of near) if (hit(c, 6)) cost += 10;
+        for (const c of nearPins) {
+          if (hit(c.p, c.r + 3)) cost += 120;
+          // mũi tên không đi ngang qua điểm đánh số khác
+          else { const t = (c.p.x - p.x) * ux + (c.p.y - p.y) * uy; if (t > c.r && t < d && far(p.x + ux * t, p.y + uy * t, c.p) < c.r) cost += 15; }
+        }
+        for (const b of boxes) if (hit({ x: Math.max(b[0], Math.min(x, b[2])), y: Math.max(b[1], Math.min(y, b[3])) }, 3)) cost += 120;
+        for (const c of placed) if (hit(c, LABEL_R + 4) || far(sx, sy, c.plus) < PLUS_R * 2 || far(x, y, c.plus) < LABEL_R + PLUS_R) cost += 200;
+        if (x < LABEL_R || y < LABEL_R || x > size.x - LABEL_R || y > size.y - LABEL_R) cost += 60;
+        if (!best || cost < best.cost) best = { cost, a, d, ux, uy, x, y, plus: { x: sx, y: sy } };
+      }
+      placed.push(best);
+      map.rsLabels.spots[key] = { a: best.a, d: best.d };
+      // Có điểm đánh số nằm ngay tọa độ shop thì mũi tên dừng ở mép điểm đó
+      let tip = 0;
+      pins.forEach(c => {
+        const dx = c.p.x - p.x, dy = c.p.y - p.y;
+        if (Math.hypot(dx, dy) > c.r) return;
+        const t = dx * best.ux + dy * best.uy;
+        tip = Math.max(tip, t + Math.sqrt(Math.max(0, c.r * c.r - (dx * dx + dy * dy - t * t))));
+      });
+      drawLabel(m, best, Math.min(tip, best.d - LABEL_R - 6));
+    });
+  }
+  function drawLabel(m, { a, d, ux, uy }, tip) {
+    const el = m.getElement(), state = [a, d, Math.round(tip)].join();
+    if (!el || el.rsState === state) return;
+    el.rsState = state;
+    const cx = ux * d, cy = uy * d, name = esc(m.rsShop), arrow = `M0 ${-(d - LABEL_R)}V${-tip - 8}M-4 ${-tip - 9}L0 ${-tip - 1}L4 ${-tip - 9}Z`;
+    el.innerHTML = `<div style="position:relative">
+      <svg width="1" height="1" style="position:absolute;left:0;top:0;overflow:visible;pointer-events:none"><g transform="rotate(${a})" stroke-linejoin="round"><path d="${arrow}" stroke="#fff" stroke-width="5" fill="#fff"/><path d="${arrow}" stroke="#1250dc" stroke-width="2" fill="#1250dc"/></g></svg>
+      <div title="${name}" style="position:absolute;left:${cx - LABEL_R}px;top:${cy - LABEL_R}px;width:62px;height:62px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(255,255,255,.92);color:#1250dc;font-weight:800;font-size:10px;line-height:1.2;border-radius:50%;border:2px solid #1250dc;box-shadow:0 2px 6px rgba(0,0,0,.35)"><span style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:52px;overflow-wrap:anywhere">${name}</span></div>
+      <svg width="22" height="22" viewBox="0 0 30 30" style="position:absolute;left:${ux * (d + PLUS_AT) - 11}px;top:${uy * (d + PLUS_AT) - 11}px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))"><path d="M11 2h8v9h9v8h-9v9h-8v-9H2v-8h9z" fill="#1250dc" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg></div>`;
   }
 
   /* ---------- Dữ liệu: Supabase nếu có config.js, nếu không thì chạy thử ngay trên máy này ---------- */
