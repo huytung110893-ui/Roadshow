@@ -515,7 +515,7 @@ async function shopsTab() {
         <label>Tình trạng <select id="fstate"><option value="">Tất cả</option><option value="run">Đang triển khai</option><option value="done">Hoàn tất</option></select></label>
         <label class="row" style="gap:6px"><input type="checkbox" class="tick" id="all"> Chọn tất cả</label>
         <button class="bad" id="delsel" hidden></button></div>
-      <div class="tablewrap"><table class="shoptable"><tr><th></th><th>Shop / Trung tâm</th><th>Tuyến đường</th><th>Ngày khai trương</th><th>Tình trạng</th><th>Mã tuyến</th><th></th></tr>${routes.map((r, i) => `<tr data-state="${openingState(r.shop && r.shop.opening)}" data-q="${esc(norm(shopName(r) + ' ' + ((r.shop && r.shop.address) || '')))}">
+      <div class="tablewrap"><table class="shoptable"><tr><th></th><th>Shop / Trung tâm</th><th>Tuyến đường</th><th>Ngày khai trương</th><th>Tình trạng</th><th>Mã tuyến</th><th>Tuyến đường Roadshow</th></tr>${routes.map((r, i) => `<tr data-state="${openingState(r.shop && r.shop.opening)}" data-q="${esc(norm(shopName(r) + ' ' + ((r.shop && r.shop.address) || '')))}">
         <td><input type="checkbox" class="tick" data-tick="${i}" aria-label="Chọn ${esc(shopName(r))}"></td>
         <td style="min-width:150px"><b>${esc(shopName(r))}</b>${r.shop && r.shop.address ? `<div class="muted">Địa chỉ: ${esc(r.shop.address)}</div>` : ''}</td>
         <td>${(r.points || []).length} ${isExcel(r) ? 'tuyến' : 'điểm'}</td>
