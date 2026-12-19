@@ -49,6 +49,8 @@ code{background:#eef3f0;padding:3px 8px;border-radius:6px;word-break:break-all}
 .vlist{color:#17211d;text-align:left;font-weight:400;position:absolute;top:100%;left:0;right:0;z-index:1100;background:#fff;border:1px solid #e1e8e4;border-radius:10px;margin-top:4px;max-height:320px;overflow:auto;box-shadow:0 8px 24px rgba(0,0,0,.16)}
 .vitem{padding:9px 12px;cursor:pointer;border-bottom:1px solid #e1e8e4}.vitem:hover{background:#eef5f1}.vitem.on{background:#dcebe4}
 .panel{margin-top:10px;padding:12px;border:1px solid #cfd9d4;border-radius:12px;background:#f7fbf9}
+.askpw{width:min(440px,calc(100% - 28px));border:0;border-radius:20px;padding:20px;color:inherit;box-shadow:0 20px 60px rgba(0,0,0,.35)}.askpw::backdrop{background:rgba(10,30,22,.55)}
+.askpw h2{color:#b42318;margin:0 0 8px}.askpw ul{margin:8px 0;padding-left:20px;max-height:160px;overflow:auto}.askpw input{width:100%;margin-top:12px}.askpw .row{justify-content:flex-end;margin-top:14px}
 .login{max-width:380px;margin:12vh auto;text-align:center}.login input{width:100%;margin:5px 0}
 
 /* ===== LOOK AI: chỉ đổi màu sắc, hiệu ứng (giống admin.html / index.html). Xóa khối này là về giao diện cũ =====
@@ -495,6 +497,39 @@ const openingState = d => !d ? '' : new Date().toLocaleDateString('sv') > d ? 'd
 const openingStatus = d => ({ done: '<span class="chip good">Hoàn tất</span>', run: '<span class="chip run">Đang triển khai</span>' })[openingState(d)] || '<span class="muted">—</span>';
 let stateFilter = '';   // '' = Tất cả
 
+// Hỏi mật khẩu trước khi xóa shop. Trả về true khi nhập đúng, false khi bấm Hủy.
+function askDeletePassword(list) {
+  return new Promise(done => {
+    const box = document.createElement('dialog');
+    box.className = 'askpw';
+    box.innerHTML = `<form><h2>Xóa ${list.length} shop</h2>
+      <ul>${list.map(r => `<li><b>${esc(shopName(r))}</b></li>`).join('')}</ul>
+      <div class="muted">Xóa cả tuyến và toàn bộ lịch sử chạy, không hoàn tác được. Nếu chưa trả công, hãy xem kết quả trước khi xóa.</div>
+      <input type="password" placeholder="${RS.demo ? 'Chạy thử: nhập gì cũng được' : 'Nhập mật khẩu đăng nhập để xóa'}" aria-label="Mật khẩu" autocomplete="new-password">
+      <div class="msg err" role="alert" hidden></div>
+      <div class="row"><button type="button" class="ghost">Hủy</button><button type="submit" class="bad">Xóa</button></div></form>`;
+    const inp = box.querySelector('input'), err = box.querySelector('.msg'), go = box.querySelector('[type=submit]');
+    const finish = right => { box.close(); box.remove(); done(right); };
+    const say = t => { err.textContent = t; err.hidden = !t; };
+    box.querySelector('.ghost').onclick = () => finish(false);
+    box.oncancel = e => { e.preventDefault(); finish(false); };   // phím Esc
+    box.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      if (go.disabled) return;
+      if (!inp.value) { say('Hãy nhập mật khẩu.'); return inp.focus(); }
+      go.disabled = true; go.textContent = 'Đang kiểm tra…'; say('');
+      let pass = false, why = 'Mật khẩu không đúng, shop chưa bị xóa.';
+      try { pass = await RS.api.checkPassword(inp.value); } catch (x) { why = `Chưa kiểm tra được mật khẩu, shop chưa bị xóa. ${x.message || x}`; }
+      if (!box.open) return;   // đã bấm Hủy trong lúc chờ
+      if (pass) return finish(true);
+      go.disabled = false; go.textContent = 'Xóa'; say(why); inp.value = ''; inp.focus();
+    };
+    document.body.append(box);
+    box.showModal();
+    inp.focus();
+  });
+}
+
 /* ---------- Màn hình 2: Shop đã có maps ---------- */
 async function shopsTab() {
   tab = 'shops';
@@ -554,7 +589,7 @@ async function shopsTab() {
   $('#fstate').onchange = () => { stateFilter = $('#fstate').value; apply(); };
   $('#delsel').onclick = async () => {
     const list = picked();
-    if (!confirm(`Xóa ${list.length} shop: ${list.map(shopName).join(', ')}?\n\nXóa cả tuyến và toàn bộ lịch sử chạy, không hoàn tác được. Nếu chưa trả công, hãy xem kết quả trước khi xóa.`)) return;
+    if (!await askDeletePassword(list)) return;
     try { for (const r of list) await RS.api.deleteRoute(r.id); } catch (e) { return fail(e); }
     query = '';
     shopsTab();

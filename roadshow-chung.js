@@ -279,6 +279,7 @@ const RS = (() => {
       async push(trip, list) { const d = db(); list.forEach(p => d.locs.push({ id: d.locs.length ? d.locs[d.locs.length - 1].id + 1 : 1, trip_id: trip, ...p })); save(d); },
       async end(trip) { const d = db(), t = d.trips.find(x => x.id === trip); if (t) t.ended_at = new Date().toISOString(); save(d); },
       async session() { return true; }, async login() {}, async logout() {},
+      async checkPassword() { return true; },   // chạy thử không có tài khoản nên không có mật khẩu để so
       async resolveLink() { return null; },
       async routes() { return db().routes.slice().reverse(); },
       async addRoute(r) { const d = db(), row = { ...r, id: id(), code: newCode() }; d.routes.push(row); save(d); return row; },
@@ -299,6 +300,15 @@ const RS = (() => {
       async session() { return !!(await sb.auth.getSession()).data.session; },
       async login(email, password) { ok(await sb.auth.signInWithPassword({ email, password })); },
       async logout() { await sb.auth.signOut(); },
+      // Đúng mật khẩu của tài khoản đang đăng nhập hay không; mất mạng, hết phiên... thì báo lỗi
+      async checkPassword(password) {
+        const { session } = ok(await sb.auth.getSession());
+        if (!session) throw new Error('Phiên đăng nhập đã hết, hãy đăng nhập lại');
+        const { error } = await sb.auth.signInWithPassword({ email: session.user.email, password });
+        if (error && (error.code === 'invalid_credentials' || /invalid login credentials/i.test(error.message))) return false;
+        if (error) throw error;
+        return true;
+      },
       // Link rút gọn (maps.app.goo.gl): nhờ hàm dynamic-responder đã cài cho app treo phướn
       async resolveLink(url) {
         if (!/^https?:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/i.test(url)) return null;
