@@ -259,8 +259,7 @@ async function listTab() {
   }
   shell(`<div id="alerts"></div><div class="stats" id="sum" style="margin-top:12px"></div>
     <div class="card"><div id="map" style="margin-top:0"></div>
-      <div class="row muted" style="margin-top:6px"><span style="color:#dc2626">━ Chưa chạy</span><span style="color:#0ea5e9">━ Đang chạy</span><span style="color:#16a34a">━ Đạt</span><span style="color:#ca8a04">━ Cần kiểm tra</span></div></div>
-    <div class="card" id="ran"></div>`, rows.map(x => x.r));
+      <div class="row muted" style="margin-top:6px"><span style="color:#dc2626">━ Chưa chạy</span><span style="color:#0ea5e9">━ Đang chạy</span><span style="color:#16a34a">━ Đạt</span><span style="color:#ca8a04">━ Cần kiểm tra</span></div></div>`, rows.map(x => x.r));
   my = view;
   map = RS.baseMap('map');
   // Đưa bản đồ về đúng các shop đang chọn
@@ -274,9 +273,6 @@ async function listTab() {
     $('#sum').innerHTML = stat('Shop', shown.length) + stat('Chưa chạy', count('')) + stat('Đang chạy', shown.filter(x => x.trip && !x.trip.ended_at).length) +
       stat('Đạt', count('good'), count('good') ? 'good' : '') + stat('Cần kiểm tra', count('bad'), count('bad') ? 'bad' : '') +
       stat('Thời gian chạy', RS.fmtDur(shown.reduce((s, x) => s + x.ran, 0)));
-    // Thời gian chạy của từng shop
-    $('#ran').innerHTML = '<h2 style="margin-top:0">Thời gian chạy theo shop</h2><div class="tablewrap"><table class="shoptable"><tr><th>Shop</th><th>Số lượt</th><th>Đã chạy</th><th>Tình trạng</th></tr>' +
-      shown.map(x => `<tr><td><b>${esc(shopName(x.r))}</b></td><td>${x.count}</td><td>${x.ran ? RS.fmtDur(x.ran) : '—'}</td><td>${x.trip && !x.trip.ended_at ? 'Đang chạy' : x.trip ? 'Đã kết thúc' : 'Chưa chạy'}</td></tr>`).join('') + '</table></div>';
     layer.clearLayers();
     shown.forEach(x => { if (x.r.shop && x.r.shop.ll) RS.shopMarker(x.r.shop.ll, shopName(x.r), RS.shopHtml(x.r.shop)).addTo(layer); });
     shown.forEach(x => L.polyline(x.r.path, { color: LINE_COLOR[x.v.cls], weight: 3, opacity: .9 })
