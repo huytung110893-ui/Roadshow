@@ -208,7 +208,7 @@ const RS = (() => {
       if (l.rsShop) shops.push({ m: l, p: px(l.getLatLng()) });
       else if (l instanceof L.Polyline) addLine(l.getLatLngs());
       else if (l instanceof L.CircleMarker) pins.push({ p: px(l.getLatLng()), r: l.getRadius() + 2 });
-      else if (l instanceof L.Marker) pins.push({ p: px(l.getLatLng()), r: PIN_R });
+      else if (l instanceof L.Marker && !l.rsSea) pins.push({ p: px(l.getLatLng()), r: PIN_R });
       else if (l instanceof L.Tooltip && l.options.permanent && l.getElement()) {
         const b = l.getElement().getBoundingClientRect();
         boxes.push([b.left - frame.left, b.top - frame.top, b.right - frame.left, b.bottom - frame.top]);
@@ -333,6 +333,15 @@ const RS = (() => {
     };
   }
 
+  // Nhãn chủ quyền: chữ trắng viền tối để đọc được trên cả ảnh vệ tinh lẫn bản đồ đường phố
+  function seaLabels(map) {
+    [['Hoàng Sa', [16.5, 112]], ['Trường Sa', [9.8, 114.2]]].forEach(([name, ll]) => {
+      const html = `<div style="position:absolute;transform:translate(-50%,-50%);white-space:nowrap;text-align:center;font:700 12px/1.4 system-ui,sans-serif;color:#fff;text-shadow:0 0 2px #000,0 0 3px #000,0 1px 4px #000">Quần đảo ${name}<br>(Việt Nam)</div>`;
+      const m = L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: -1000, icon: L.divIcon({ className: '', iconSize: [0, 0], html }) });
+      m.rsSea = true;   // không tính là điểm cần tránh khi xếp vòng tên shop
+      m.addTo(map);
+    });
+  }
   function baseMap(el, opts) {
     const m = L.map(el, opts || {});
     m.attributionControl.setPrefix(false); // bỏ lá cờ và chữ "Leaflet" ở góc, vẫn giữ dòng ghi nguồn ảnh bản đồ
@@ -349,6 +358,7 @@ const RS = (() => {
       L.tileLayer(esri('Reference/World_Boundaries_and_Places'), { maxZoom: 19, maxNativeZoom: 18 })
     ]).addTo(m);
     L.control.layers({ 'Đường phố': street, 'Vệ tinh': sat }).addTo(m);
+    seaLabels(m);
     return m;
   }
   // Vẽ tuyến được giao: các chấm đỏ đánh số 1, 2, 3... nối với nhau bằng đường đỏ
