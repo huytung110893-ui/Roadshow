@@ -210,17 +210,17 @@ function renderMap() {
   $('#bMe').onclick = () => {
     clearTimeout(back);
     if (follow) { follow = false; paintFollow(); return; }
+    overview = false;
     follow = true; paintFollow();
     if (pos) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 17)); else toast('Chưa có vị trí GPS.');
   };
   setInterval(paintFollow, 500);
   if (canRotate) {
-    // Nút la bàn chỉ hiện khi bản đồ đang bị xoay, bấm để xoay về hướng Bắc
+    // Nút N (về hướng Bắc) hiện khi đang bật tự xoay hoặc bản đồ đang bị xoay
     map.on('rotate', () => {
-      const b = map.getBearing();
-      $('#bNorth').style.display = Math.abs(b % 360) > 1 ? '' : 'none';
+      paintNorth();
       if (progRot) return;   // bản đồ tự xoay theo hướng đi thì không tính là người dùng đang xoay tay
-      follow = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000);
+      follow = false; clearTimeout(back); if (!overview) back = setTimeout(() => follow = true, 10000);
       if (autoRot) setAutoRot(false);   // tự tay xoay thì tắt chế độ tự xoay
     });
     $('#bNorth').onclick = () => { if (autoRot) setAutoRot(false); map.setBearing(0); };
@@ -228,7 +228,15 @@ function renderMap() {
     $('#bRot').onclick = () => setAutoRot(!autoRot);
     paintRot();
   }
-  $('#bAll').onclick = () => { follow = false; map.fitBounds(route.path, { padding: [30, 30] }); };
+  // Xem toàn tuyến: bật (nút xanh) thì giữ nguyên tổng quan, bấm lại (nút trắng) thì về vị trí đang đứng
+  $('#bAll').onclick = () => {
+    clearTimeout(back);
+    overview = !overview; follow = !overview; paintFollow();
+    if (overview) return map.fitBounds(route.path, { padding: [30, 30] });
+    const ll = pos ? [pos.lat, pos.lng] : shopLL();
+    if (ll) map.setView(ll, pos ? 17 : 16);
+  };
+  overview = false; paintAll();
   $('#bVoice').onclick = () => { voiceOn = !voiceOn; store.set('rs_voice', voiceOn); paintVoice(); if (voiceOn) say('Đã bật giọng nói'); else speechSynthesis.cancel(); };
   paintVoice();
   if (route.shop && route.shop.ll) RS.shopMarker(route.shop.ll, route.shop.name, RS.shopHtml(route.shop)).addTo(map);
@@ -236,7 +244,7 @@ function renderMap() {
   // Mở bản đồ tại shop
   if (shopLL()) map.setView(shopLL(), 16); else map.fitBounds(route.path, { padding: [30, 30] });
   // Kéo bản đồ để xem thì tạm ngừng bám theo, 10 giây sau tự quay về vị trí đang chạy
-  map.on('dragstart', () => { follow = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000); });
+  map.on('dragstart', () => { if (overview) return; follow = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000); });
   $('#main').onclick = () => trip ? finish() : isRerun() && !pos ? rerun() : begin();
   if (!isRerun()) startGps(); // đã kết thúc thì không bật GPS cho tới khi bấm Chạy lại
   update();
@@ -329,6 +337,11 @@ function paintRot() {
   b.innerHTML = autoRot ? '<i>🧭</i>' : '<i>🧭</i>';
   b.title = autoRot ? 'Tự xoay: bật (bấm để tắt)' : 'Tự xoay: tắt (bấm để bật)';
   b.style.background = autoRot ? '#1d6b50' : '#fff'; b.style.color = autoRot ? '#fff' : '#6b7771';
+  paintNorth();
+}
+function paintNorth() {
+  const b = $('#bNorth'); if (!b || !map.getBearing) return;
+  b.style.display = autoRot || Math.abs(map.getBearing() % 360) > 1 ? '' : 'none';
 }
 function setAutoRot(on) {
   autoRot = on; store.set('rs_autorot', on); paintRot();
@@ -422,7 +435,15 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && tr
 
 /* ---------- Giọng nói dẫn đường ---------- */
 let voiceOn = store.get('rs_voice') !== false;
+let overview = false; // đang xem toàn tuyến
+function paintAll() {
+  const b = $('#bAll'); if (!b) return;
+  if (follow) overview = false; // đã quay lại bám vị trí thì thôi xem toàn tuyến
+  b.title = overview ? 'Xem toàn tuyến: bật (bấm để tắt)' : 'Xem toàn tuyến: tắt (bấm để bật)';
+  b.style.background = overview ? '#1d6b50' : '#fff'; b.style.color = overview ? '#fff' : '#6b7771';
+}
 function paintFollow() {
+  paintAll();
   const b = $('#bMe'); if (!b) return;
   const t = follow ? '<i>◎</i>' : '<i>◎</i>';
   if (b.dataset.s !== String(follow)) { b.dataset.s = String(follow); b.innerHTML = t; b.title = follow ? 'Bám vị trí: bật (bấm để tắt)' : 'Bám vị trí: tắt (bấm để bật)'; }

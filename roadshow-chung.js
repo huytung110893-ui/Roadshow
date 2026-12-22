@@ -335,6 +335,7 @@ const RS = (() => {
 
   function baseMap(el, opts) {
     const m = L.map(el, opts || {});
+    m.attributionControl.setPrefix(false); // bỏ lá cờ và chữ "Leaflet" ở góc, vẫn giữ dòng ghi nguồn ảnh bản đồ
     // OpenStreetMap chặn (lỗi 403) khi mở file thẳng từ máy vì không biết trang nào đang gọi, lúc đó dùng bản đồ của Esri
     const street = (location.protocol === 'file:'
       ? L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Bản đồ © Esri' })
