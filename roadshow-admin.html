@@ -177,7 +177,7 @@ const stat = (label, value, cls = '') => `<div class="stat ${cls}">${label}<b>${
 const shopName = r => (r.shop && r.shop.name) || r.name;
 // Các điểm cần nằm trong khung bản đồ: đường chạy và vị trí shop
 const withShop = r => r.shop && r.shop.ll ? r.path.concat([r.shop.ll]) : r.path;
-const driverLink = r => new URL('roadshow.html?ma=' + r.code, location.href).href;
+const driverLink = () => new URL('roadshow.html', location.href).href;   // link không kèm mã: người dẫn đường tự nhập mã tuyến
 function copyLink(button, link) {
   navigator.clipboard.writeText(link).then(() => button.textContent = 'Đã sao chép', () => prompt('Sao chép link:', link));
 }
@@ -558,7 +558,7 @@ async function shopsTab() {
     $('#first').onclick = () => showTab('new');
     return;
   }
-  shell(`${edited ? `<div class="msg ok">Đã lưu tuyến của <b>${esc(edited)}</b>. Người dẫn đường đang mở app thì tải lại trang để nhận tuyến mới.</div>` : ''}${added ? `<div class="msg ok">Đã tạo tuyến cho <b>${esc(added)}</b>. Bấm "Sao chép link" để gửi người dẫn đường.</div>` : ''}
+  shell(`${edited ? `<div class="msg ok">Đã lưu tuyến của <b>${esc(edited)}</b>. Người dẫn đường đang mở app thì tải lại trang để nhận tuyến mới.</div>` : ''}${added ? `<div class="msg ok">Đã tạo tuyến cho <b>${esc(added)}</b>. Bấm "Sao chép link" rồi gửi người dẫn đường, kèm mã tuyến.</div>` : ''}
     <div class="card">
       <div class="row">
         <label>Tình trạng <select id="fstate"><option value="">Tất cả</option><option value="run">Đang triển khai</option><option value="done">Hoàn tất</option></select></label>
