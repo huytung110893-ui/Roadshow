@@ -170,7 +170,7 @@ const RS = (() => {
     if (popup) m.bindPopup(popup);
     return m.on('add', () => watchLabels(m._map));
   }
-  const LABEL_R = 31, PLUS_R = 16, PIN_R = 14, CELL = 6, REACH = 280;
+  const LABEL_R = 23, PLUS_R = 13, PIN_R = 11, CELL = 6, REACH = 280;
   // Xếp lại vòng tên mỗi khi phóng to, di chuyển, xoay bản đồ hoặc có lớp vẽ mới
   function watchLabels(map) {
     if (!map.rsLabels) {
@@ -208,7 +208,7 @@ const RS = (() => {
       if (l.rsShop) shops.push({ m: l, p: px(l.getLatLng()) });
       else if (l instanceof L.Polyline) addLine(l.getLatLngs());
       else if (l instanceof L.CircleMarker) pins.push({ p: px(l.getLatLng()), r: l.getRadius() + 2 });
-      else if (l instanceof L.Marker && !l.rsSea) pins.push({ p: px(l.getLatLng()), r: PIN_R });
+      else if (l instanceof L.Marker && !l.rsSea) pins.push({ p: l.rsOff ? px(l.getLatLng()).add(l.rsOff) : px(l.getLatLng()), r: PIN_R });
       else if (l instanceof L.Tooltip && l.options.permanent && l.getElement()) {
         const b = l.getElement().getBoundingClientRect();
         boxes.push([b.left - frame.left, b.top - frame.top, b.right - frame.left, b.bottom - frame.top]);
@@ -259,8 +259,8 @@ const RS = (() => {
     const cx = ux * d, cy = uy * d, name = esc(m.rsShop), arrow = `M0 ${-(d - LABEL_R)}V${-tip - 8}M-4 ${-tip - 9}L0 ${-tip - 1}L4 ${-tip - 9}Z`;
     el.innerHTML = `<div style="position:relative">
       <svg width="1" height="1" style="position:absolute;left:0;top:0;overflow:visible;pointer-events:none"><g transform="rotate(${a})" stroke-linejoin="round"><path d="${arrow}" stroke="#fff" stroke-width="5" fill="#fff"/><path d="${arrow}" stroke="#1250dc" stroke-width="2" fill="#1250dc"/></g></svg>
-      <div title="${name}" style="position:absolute;left:${cx - LABEL_R}px;top:${cy - LABEL_R}px;width:62px;height:62px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(255,255,255,.92);color:#1250dc;font-weight:800;font-size:10px;line-height:1.2;border-radius:50%;border:2px solid #1250dc;box-shadow:0 2px 6px rgba(0,0,0,.35)"><span style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:52px;overflow-wrap:anywhere">${name}</span></div>
-      <svg width="30" height="30" viewBox="0 0 30 30" style="position:absolute;left:-15px;top:-15px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))"><path d="M11 2h8v9h9v8h-9v9h-8v-9H2v-8h9z" fill="#1250dc" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg></div>`;
+      <div title="${name}" style="position:absolute;left:${cx - LABEL_R}px;top:${cy - LABEL_R}px;width:${LABEL_R * 2}px;height:${LABEL_R * 2}px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;background:rgba(255,255,255,.92);color:#1250dc;font-weight:800;font-size:8.5px;line-height:1.2;border-radius:50%;border:2px solid #1250dc;box-shadow:0 2px 6px rgba(0,0,0,.35)"><span style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;max-width:${LABEL_R * 2 - 8}px;overflow-wrap:anywhere">${name}</span></div>
+      <svg width="24" height="24" viewBox="0 0 30 30" style="position:absolute;left:-12px;top:-12px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))"><path d="M11 2h8v9h9v8h-9v9h-8v-9H2v-8h9z" fill="#1250dc" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/></svg></div>`;
   }
 
   /* ---------- Dữ liệu: Supabase nếu có config.js, nếu không thì chạy thử ngay trên máy này ---------- */
@@ -356,6 +356,44 @@ const RS = (() => {
     seaLabels(m);
     return m;
   }
+  /* ---------- Chấm số: nhỏ, nằm cạnh tuyến đường, có vạch ngắn chỉ vào đúng chỗ ---------- */
+  const PIN_OUT = 22;   // khoảng cách (px) từ tuyến đến tâm chấm
+  // Chọn hướng đặt chấm (độ, tính từ hướng Bắc) xa các nhánh đường đi qua điểm đó nhất
+  function pinAngle(path, p) {
+    const k = 111320, c = Math.cos(rad(p[0])), busy = [];
+    for (let i = 1; i < (path || []).length; i++) {
+      const a = path[i - 1], b = path[i];
+      if (toSeg(p, a, b) > 25) continue;
+      const ax = (a[1] - p[1]) * k * c, ay = (a[0] - p[0]) * k, bx = (b[1] - p[1]) * k * c, by = (b[0] - p[0]) * k;
+      for (const [x, y] of [[ax, ay], [bx, by]]) if (Math.hypot(x, y) > 12) busy.push(Math.atan2(x, y) * 180 / Math.PI);
+    }
+    if (!busy.length) return 45;
+    let best = 45, score = -1;
+    for (let a = 45; a < 405; a += 15) {
+      const gap = Math.min(...busy.map(b => Math.abs(((a - b) % 360 + 540) % 360 - 180)));
+      const s = Math.min(gap, 90);   // vuông góc với đường là đủ xa
+      if (s > score) { score = s; best = a; }
+    }
+    return best % 360;
+  }
+  function routePin(path, p, text, color, opts) {
+    const m = L.marker([p[0], p[1]], { ...opts, icon: L.divIcon({ className: '', iconSize: [0, 0], popupAnchor: [0, -30],
+      html: `<div class="pin" style="position:absolute;width:20px;height:20px;font-size:11px;background:${color}">${text}</div><i style="position:absolute;left:0;top:-1px;width:${PIN_OUT - 9}px;height:2px;background:#fff;box-shadow:0 0 2px #000;transform-origin:0 50%"></i><s style="position:absolute;left:-3px;top:-3px;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 2px #000"></s>` }) });
+    const angle = pinAngle(path, p);
+    let map = null;
+    // Chấm không xoay theo bản đồ, nên khi bản đồ xoay thì tính lại chỗ đặt trên màn hình
+    const place = () => {
+      const el = m.getElement(); if (!el) return;
+      const a = rad(angle + (map && map.getBearing ? map.getBearing() : 0)), x = Math.sin(a) * PIN_OUT, y = -Math.cos(a) * PIN_OUT;
+      m.rsOff = [x, y];
+      const [pin, stem] = el.children;
+      pin.style.left = x - 10 + 'px'; pin.style.top = y - 10 + 'px';
+      stem.style.transform = `rotate(${Math.atan2(y, x)}rad)`;
+    };
+    m.on('add', () => { map = m._map; map.on('rotate', place); place(); });
+    m.on('remove', () => map && map.off('rotate', place));
+    return m;
+  }
   // Vẽ tuyến được giao: các chấm đỏ đánh số 1, 2, 3... nối với nhau bằng đường đỏ
   // points: [[lat, lng, ghi chú]]; tuyến cũ không có thì chỉ đánh dấu A và B
   function drawRoute(layer, path, points, weight = 7) {
@@ -363,10 +401,10 @@ const RS = (() => {
     const list = points && points.length > 1 ? points : [path[0], path[path.length - 1]];
     list.forEach((p, i) => {
       const t = points && points.length > 1 ? i + 1 : 'AB'[i];
-      const m = L.marker([p[0], p[1]], { icon: L.divIcon({ className: '', iconSize: [26, 26], html: `<div class="pin" style="background:#dc2626">${t}</div>` }) }).addTo(layer);
+      const m = routePin(path, p, t, '#dc2626').addTo(layer);
       if (p[2]) m.bindPopup(`<b>Điểm ${t}</b><br>${esc(p[2])}`);
     });
   }
 
-  return { rowsToPoints,parseCoords,coordsFromLink, shopHtml, shopMarker, esc, dist, distToPath, pathLength, analyze, fmtDur, fmtDist, fmtTime, demo, api: demo ? demoApi() : supabaseApi(), baseMap, drawRoute };
+  return { rowsToPoints,parseCoords,coordsFromLink, shopHtml, shopMarker, esc, dist, distToPath, pathLength, analyze, fmtDur, fmtDist, fmtTime, demo, api: demo ? demoApi() : supabaseApi(), baseMap, drawRoute, routePin };
 })();

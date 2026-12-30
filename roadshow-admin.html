@@ -803,7 +803,7 @@ async function editRoute(routeId) {
         else pts.splice(i + 1, 0, [p[0] + .0004, p[1] + .0004, '']);   // điểm mới nằm cạnh, kéo tới chỗ cần
       });
       box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a));
-      L.marker([p[0], p[1]], { draggable: true, icon: L.divIcon({ className: '', iconSize: [26, 26], html: `<div class="pin" style="background:${p[3] ? '#7c3aed' : '#dc2626'}">${i + 1}</div>` }) })
+      RS.routePin(path, p, i + 1, p[3] ? '#7c3aed' : '#dc2626', { draggable: true })
         .bindPopup(box)
         .on('dragend', e => { const ll = e.target.getLatLng(); change(() => { p[0] = ll.lat; p[1] = ll.lng; }); })
         .addTo(lines);
@@ -880,8 +880,8 @@ function editor() {
   let hand = null, past = [];   // hand: các điểm [lat, lng, ghi chú, nối thẳng?]; past: để hoàn tác
   function changeHand(edit) { past.push(JSON.stringify(hand)); edit(); showHand(); }
   function handButtons() { $('#dundo').disabled = !past.length; $('#dhome').disabled = !hand.length; $('#dclear').disabled = !hand.length; }
-  function handPins() {
-    hand.forEach((p, i) => L.marker([p[0], p[1]], { draggable: true, icon: L.divIcon({ className: '', iconSize: [26, 26], html: `<div class="pin" style="background:${p[3] ? '#7c3aed' : '#dc2626'}">${i + 1}</div>` }) })
+  function handPins(path) {
+    hand.forEach((p, i) => RS.routePin(path, p, i + 1, p[3] ? '#7c3aed' : '#dc2626', { draggable: true })
       .on('dragend', e => { const ll = e.target.getLatLng(); changeHand(() => { p[0] = ll.lat; p[1] = ll.lng; }); }).addTo(lines));
   }
   async function showHand() {
@@ -894,7 +894,7 @@ function editor() {
     if (!alive() || mine !== seq) return;
     lines.clearLayers();
     L.polyline(built.path, { color: '#dc2626', weight: 7, opacity: .9, interactive: false }).addTo(lines);
-    handPins();
+    handPins(built.path);
     if (hand.length >= 2) route = { path: built.path, points: hand.map(p => p.slice()), roads: built.roads };
     refresh();
     say(`<b>${hand.length} điểm</b>, tuyến dài <b>${RS.fmtDist(RS.pathLength(built.path))}</b>. Bấm tiếp để thêm, kéo chấm để chỉnh, xong thì bấm "Tạo tuyến".` +

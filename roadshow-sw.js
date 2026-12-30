@@ -1,5 +1,5 @@
 // Giữ sẵn app người dẫn đường trong điện thoại để mất mạng vẫn mở được. Chỉ phục vụ trang roadshow.html.
-const APP = 'rs-app-v1', TILES = 'rs-tiles-v1', MAX_TILES = 800;
+const APP = 'rs-app-v2', TILES = 'rs-tiles-v1', MAX_TILES = 800;
 const SHELL = ['roadshow.html', 'roadshow-chung.js', 'config.js'];
 const LIBS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
