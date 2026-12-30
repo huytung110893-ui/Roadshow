@@ -8,7 +8,7 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f1f5f3;color:#17211d;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-.wrap{max-width:1100px;margin:0 auto;padding:12px 14px 40px}
+.wrap{margin:0;padding:12px 14px 40px}
 .hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 18px;border-radius:18px;background:#2a8566;color:#fff}
 h1{font-size:21px;margin:0}h2{font-size:16px;margin:0 0 10px}
 .card{background:#fff;border:1px solid #e1e8e4;border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 6px 18px rgba(16,40,31,.06)}
@@ -19,7 +19,9 @@ button.ghost{background:#e8efec;color:#1d6b50}.hdr button{background:rgba(255,25
 button.bad{background:#b42318}button:disabled{opacity:.45;cursor:not-allowed}
 input,select{font:inherit;padding:9px 11px;border:1px solid #cfd9d4;border-radius:11px;background:#fff;max-width:100%}
 input[type=number]{width:80px}
-#map{height:55vh;min-height:360px;border-radius:12px;isolation:isolate;margin-top:10px}
+#map{height:75vh;min-height:360px;border-radius:12px;isolation:isolate;margin-top:10px}
+#map.big{height:calc(100vh - 110px)}
+#drawbar{display:contents}#drawbar[hidden]{display:none}
 input.tick{appearance:none;width:24px;height:24px;padding:0;margin:0;border:2px solid #23805f;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle}
 input.tick:checked{background:#23805f}input.tick:checked::after{content:'✓';color:#fff;font-weight:800;font-size:15px;line-height:1}
 .rtitle{font-size:20px;margin:0;color:#1d6b50}
@@ -39,7 +41,7 @@ body.capturing .wrap{max-width:720px}body.capturing #shot{padding:1px 12px;backg
 .msg{padding:10px 14px;border-radius:10px;margin:10px 0;font-size:14px;background:#fdf0d5;color:#7a4a05}
 .msg.err{background:#fde2e0;color:#7a130c}.msg.ok{background:#d1f0e2;color:#14573f}.msg.check{background:#fef9c3;color:#713f12}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e1e8e4;vertical-align:top}
-.shoptable th,.shoptable td:nth-child(2) b,.shoptable button{white-space:nowrap}.shoptable th,.shoptable td{vertical-align:middle;padding:13px 12px}.shoptable th{font-size:13px;color:#5b6b64;background:#f4f8f6}.shoptable th:nth-child(n+3),.shoptable td:nth-child(n+3){text-align:center;width:13%}.shoptable th:first-child,.shoptable td:first-child{width:24px;padding-right:0}.shoptable th:last-child,.shoptable td:last-child{width:1%}
+.shoptable th,.shoptable td:nth-child(2) b,.shoptable button{white-space:nowrap}.shoptable th,.shoptable td{vertical-align:middle;padding:13px 12px}.shoptable th{font-size:13px;color:#5b6b64;background:#f4f8f6}.shoptable th:nth-child(n+3),.shoptable td:nth-child(n+3){text-align:center;width:13%}.shoptable th:first-child,.shoptable td:first-child{width:24px;padding-right:0}.shoptable th:last-child,.shoptable td:last-child{width:1%;white-space:nowrap}
 .tablewrap{overflow-x:auto}tr[data-ll]{cursor:pointer}tr[data-ll]:hover{background:#f7fbf9}
 code{background:#eef3f0;padding:3px 8px;border-radius:6px;word-break:break-all}
 .chip{display:inline-block;font-weight:700;font-size:13px;padding:3px 10px;border-radius:99px;background:#e8efec;color:#44544d;white-space:nowrap}
@@ -752,7 +754,7 @@ async function editRoute(routeId) {
   shell(`<div class="card"><h2>Sửa tuyến: ${esc(shopName(r))}</h2>
     <div class="muted">• <b>Kéo</b> chấm số sang đúng đường, tuyến tự vẽ lại.<br>• <b>Bấm vào đường đỏ</b> để thêm một điểm ở đoạn đó.<br>• <b>Bấm vào chấm số</b> để xóa, thêm điểm sau nó, hoặc nối thẳng (khi bản đồ cứ bắt đi vòng).</div>
     <div class="row" style="margin-top:10px"><button id="rsave" disabled>Lưu tuyến</button><button class="ghost" id="rundo" disabled>Hoàn tác</button><button class="ghost" id="rcancel">Hủy</button><span class="muted" id="rlen"></span></div>
-    <div id="rmsg"></div><div id="map"></div></div>`);
+    <div id="rmsg"></div><div id="map" class="big"></div></div>`);
   my = view;
   const shop = r.shop && r.shop.ll;
   let pts = r.points.map(p => p.slice()), path = r.path, roads = null, seq = 0, working = false;
@@ -833,12 +835,11 @@ function editor() {
     <div class="row" style="margin-top:10px"><input id="scoord" placeholder="Tọa độ shop (18.6658, 105.6710) hoặc link Google Maps" style="flex:1;min-width:260px"></div>
     <div style="margin-top:16px"><b>Tuyến chạy:</b></div>
     <div class="panel">
-      <div class="row"><button id="draw">Vẽ trên bản đồ</button><button id="save">Tạo tuyến</button></div>
-      <div class="row" id="drawbar" style="margin-top:10px" hidden><label class="row" style="gap:6px"><input type="checkbox" class="tick" id="dstraight"> Nối thẳng đoạn tiếp theo</label><button class="ghost" id="dundo">Hoàn tác</button><button class="ghost" id="dhome">Về shop</button><button class="ghost" id="dclear">Xóa hết</button></div>
+      <div class="row"><button id="save">Tạo tuyến</button><button id="draw">Vẽ trên bản đồ</button><span id="drawbar" hidden><button class="ghost" id="dundo">Hoàn tác</button><button class="ghost" id="dhome">Về shop</button><button class="ghost" id="dclear">Xóa hết</button><label class="row" style="gap:6px"><input type="checkbox" class="tick" id="dstraight"> Nối thẳng đoạn tiếp theo</label></span></div>
       <div class="muted" style="margin-top:8px">Bấm "Vẽ trên bản đồ", rồi bấm lần lượt những chỗ đoàn sẽ đi qua.</div></div>
     <div id="emsg"></div>
     <div id="rmsg"></div>
-    <div id="map"></div></div>`);
+    <div id="map" class="big"></div></div>`);
   const my = view, alive = () => my === view;
   map = RS.baseMap('map'); map.setView([18.6733, 105.6813], 14);
   const lines = L.layerGroup().addTo(map);
@@ -904,7 +905,7 @@ function editor() {
     if (!alive() || hand) return;
     if (!shopLL) return msg('Điền tọa độ shop trước, rồi mới vẽ tuyến.');
     msg(''); clearRoute(); hand = []; $('#drawbar').hidden = false; map.setView(shopLL, 16); showHand();
-    $('#map').scrollIntoView({ block: 'nearest' });
+    $('.panel').scrollIntoView({ block: 'start' });   // đưa hàng nút lên đầu, bản đồ chiếm phần còn lại
   };
   map.on('click', e => { if (hand) changeHand(() => hand.push([e.latlng.lat, e.latlng.lng, '', ...($('#dstraight').checked ? [1] : [])])); });
   $('#dundo').onclick = () => { if (!past.length) return; hand = JSON.parse(past.pop()); showHand(); };
