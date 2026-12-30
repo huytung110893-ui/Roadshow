@@ -251,6 +251,8 @@ function renderMap() {
   paintVoice();
   if (route.shop && route.shop.ll) RS.shopMarker(route.shop.ll, route.shop.name, RS.shopHtml(route.shop)).addTo(map);
   trail = L.polyline([], { color: '#38bdf8', weight: 3 }).addTo(map);
+  // Bấm nút về shop thì tạm ngừng bám theo, 10 giây sau tự quay về vị trí đang chạy
+  map.on('rshome', () => { follow = false; overview = false; clearTimeout(back); back = setTimeout(() => follow = true, 10000); });
   // Mở bản đồ tại shop
   if (shopLL()) map.setView(shopLL(), 16); else map.fitBounds(route.path, { padding: [30, 30] });
   drawBase(); // vẽ sau khi bản đồ đã có khung nhìn

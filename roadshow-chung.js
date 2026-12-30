@@ -168,7 +168,36 @@ const RS = (() => {
     const m = L.marker(ll, { zIndexOffset: 500, icon: L.divIcon({ className: '', iconSize: [0, 0], popupAnchor: [0, -18], html: '' }) });
     m.rsShop = name || 'Shop';
     if (popup) m.bindPopup(popup);
-    return m.on('add', () => watchLabels(m._map));
+    return m.on('add', () => { watchLabels(m._map); homeButton(m._map); });
+  }
+  // Nút 🏠 trên bản đồ: phóng to lạc chỗ thì bấm để về shop (nhiều shop thì thu lại cho thấy hết)
+  function homeButton(map) {
+    if (map.rsHome) return;
+    const c = map.rsHome = L.control({ position: 'topleft' });
+    c.onAdd = () => {
+      const box = L.DomUtil.create('div', 'leaflet-bar rs-home');
+      const b = L.DomUtil.create('a', '', box);
+      b.href = '#'; b.title = 'Về vị trí shop'; b.textContent = '🏠'; b.setAttribute('role', 'button');
+      L.DomEvent.disableClickPropagation(box);
+      L.DomEvent.on(b, 'click', e => {
+        L.DomEvent.preventDefault(e);
+        const at = [];
+        map.eachLayer(l => { if (l.rsShop) at.push(l.getLatLng()); });
+        if (!at.length) return;
+        map.fire('rshome');
+        if (at.length === 1) map.setView(at[0], 17); else map.fitBounds(L.latLngBounds(at), { padding: [50, 50] });
+      });
+      return box;
+    };
+    c.addTo(map);
+  }
+  // Chụm hai ngón hoặc Ctrl + lăn chuột ngoài bản đồ không phóng to cả trang: chỉ bản đồ được phóng to
+  if (typeof document !== 'undefined' && document.head) {
+    const css = document.createElement('style');
+    css.textContent = 'html,body{touch-action:pan-x pan-y}';
+    document.head.appendChild(css);
+    window.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+    document.addEventListener('gesturestart', e => e.preventDefault()); // iPhone
   }
   const LABEL_R = 23, PLUS_R = 13, PIN_R = 11, CELL = 6, REACH = 280;
   // Xếp lại vòng tên mỗi khi phóng to, di chuyển, xoay bản đồ hoặc có lớp vẽ mới
