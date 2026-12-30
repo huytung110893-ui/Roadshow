@@ -182,7 +182,7 @@ async function lookupRoad() {
     if (roadNow && roadNow !== roadSaid) {
       roadSaid = roadNow;
       const msg = 'Đang đi trên ' + (/^(đường|quốc lộ|tỉnh lộ|hương lộ|huyện lộ|đại lộ|xa lộ|cao tốc|phố|ngõ|ngách|hẻm|kiệt|cầu|hầm|ngã|vòng xoay|bùng binh|đt|ql|tl)(\s|$)/i.test(roadNow) ? roadNow : 'đường ' + roadNow);
-      say(msg, true); toast(msg, true);
+      say(msg, true); // chỉ đọc, không hiện khung: tên đường đã có ở đầu màn hình
     }
     update();
   } catch (e) { /* mất mạng thì giữ tên cũ */ }
