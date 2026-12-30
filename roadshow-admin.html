@@ -790,8 +790,10 @@ async function editRoute(routeId) {
       .on('click', e => { L.DomEvent.stop(e); change(() => pts.splice(k + skip, 0, [e.latlng.lat, e.latlng.lng, ''])); }).addTo(lines));
     pts.forEach((p, i) => {
       const box = document.createElement('div');
+      // Đoạn đi vào điểm này: từ điểm trước, hoặc từ shop. Điểm đầu nằm ngay shop thì không có đoạn nào.
+      const leg = i || fromShop() ? `đoạn ${i || 'shop'} → ${i + 1}` : '';
       box.innerHTML = `<b>Điểm ${i + 1}</b>${p[2] ? `<br>${esc(p[2])}` : ''}<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
-        <button class="ghost" data-a="straight">${p[3] ? 'Bám theo đường tới điểm này' : 'Nối thẳng tới điểm này'}</button>
+        <button class="ghost" data-a="straight" ${leg ? '' : 'hidden'}>${p[3] ? 'Bám theo đường' : 'Nối thẳng'} ${leg}</button>
         <button class="ghost" data-a="add">Thêm điểm sau điểm này</button>
         <button class="bad" data-a="del" ${pts.length < 3 ? 'disabled' : ''}>Xóa điểm</button></div>`;
       const act = a => change(() => {
@@ -832,7 +834,8 @@ function editor() {
     <div class="row" style="margin-top:10px"><input id="scoord" placeholder="Tọa độ shop (18.6658, 105.6710) hoặc link Google Maps" style="flex:1;min-width:260px"></div>
     <div style="margin-top:16px"><b>Tuyến chạy:</b></div>
     <div class="panel">
-      <div class="row"><input type="file" id="file" accept=".xlsx,.xls,.csv"><button id="save">Tạo tuyến</button><button class="ghost" id="sample">Tải file mẫu</button></div>
+      <div class="row"><input type="file" id="file" accept=".xlsx,.xls,.csv"><button id="save">Tạo tuyến</button><button class="ghost" id="sample">Tải file mẫu</button><button class="ghost" id="draw">Vẽ trên bản đồ</button></div>
+      <div class="row" id="drawbar" style="margin-top:10px" hidden><label class="row" style="gap:6px"><input type="checkbox" class="tick" id="dstraight"> Nối thẳng đoạn tiếp theo</label><button class="ghost" id="dundo">Hoàn tác</button><button class="ghost" id="dhome">Về shop</button><button class="ghost" id="dclear">Xóa hết</button></div>
       <div class="muted">Mỗi dòng là một điểm, cần có cột tọa độ (hoặc link Maps). Chỉ cần 2 cột STT và Tọa độ, các điểm được nối theo STT.</div></div>
     <div id="emsg"></div>
     <div id="rmsg"></div>
@@ -848,9 +851,9 @@ function editor() {
   // Nút "Tạo tuyến" mờ cho đến khi đủ thông tin và đã có file tuyến
   function refresh() {
     const b = $('#save'); if (!b || b.dataset.busy) return;
-    b.disabled = !($('#sname').value.trim() && $('#saddr').value.trim() && $('#sday').value && shopLL && route && excel);
+    b.disabled = !($('#sname').value.trim() && $('#saddr').value.trim() && $('#sday').value && shopLL && route);
   }
-  function clearRoute() { seq++; route = null; excel = null; lines.clearLayers(); say(''); refresh(); }
+  function clearRoute() { seq++; route = null; excel = null; hand = null; past = []; $('#drawbar').hidden = true; lines.clearLayers(); say(''); refresh(); }
 
   // Vị trí shop: nhận tọa độ hoặc link Google Maps trong cùng một ô
   async function locateShop() {
@@ -867,6 +870,7 @@ function editor() {
       map.setView(ll, 16);
     }
     if (moved && excel) await showExcel();
+    if (moved && hand) await showHand();
   }
   $('#scoord').onchange = () => locating = locateShop();
   let typing = 0;
@@ -919,6 +923,42 @@ function editor() {
       (road.snapped ? '' : '<br>Chưa bám theo đường được, đang nối thẳng giữa các điểm.'), bad.length || !road.snapped ? '' : 'ok');
   }
 
+  /* Vẽ tuyến bằng cách chấm lên bản đồ: mỗi lần bấm thêm một điểm, thứ tự bấm là thứ tự chạy */
+  let hand = null, past = [];   // hand: các điểm [lat, lng, ghi chú, nối thẳng?]; past: để hoàn tác
+  function changeHand(edit) { past.push(JSON.stringify(hand)); edit(); showHand(); }
+  function handButtons() { $('#dundo').disabled = !past.length; $('#dhome').disabled = !hand.length; $('#dclear').disabled = !hand.length; }
+  function handPins() {
+    hand.forEach((p, i) => L.marker([p[0], p[1]], { draggable: true, icon: L.divIcon({ className: '', iconSize: [26, 26], html: `<div class="pin" style="background:${p[3] ? '#7c3aed' : '#dc2626'}">${i + 1}</div>` }) })
+      .on('dragend', e => { const ll = e.target.getLatLng(); changeHand(() => { p[0] = ll.lat; p[1] = ll.lng; }); }).addTo(lines));
+  }
+  async function showHand() {
+    const mine = ++seq;
+    route = null; lines.clearLayers(); handPins(); handButtons(); refresh();
+    const way = shopLL && hand.length && RS.dist(shopLL, hand[0]) > 30 ? [shopLL, ...hand] : hand;
+    if (way.length < 2) return say(hand.length ? 'Bấm tiếp điểm thứ hai.' : 'Bấm lần lượt lên bản đồ những chỗ đoàn sẽ đi qua.');
+    say('Đang vẽ tuyến...');
+    const built = await buildPath(way);
+    if (!alive() || mine !== seq) return;
+    lines.clearLayers();
+    L.polyline(built.path, { color: '#dc2626', weight: 7, opacity: .9, interactive: false }).addTo(lines);
+    handPins();
+    if (hand.length >= 2) route = { path: built.path, points: hand.map(p => p.slice()), roads: built.roads };
+    refresh();
+    say(`<b>${hand.length} điểm</b>, tuyến dài <b>${RS.fmtDist(RS.pathLength(built.path))}</b>. Bấm tiếp để thêm, kéo chấm để chỉnh, xong thì bấm "Tạo tuyến".` +
+      (built.ok ? '' : '<br>Chưa bám theo đường được, có đoạn đang nối thẳng.'), built.ok ? 'ok' : '');
+  }
+  $('#draw').onclick = async () => {
+    await locating;
+    if (!alive() || hand) return;
+    if (!shopLL) return msg('Điền tọa độ shop trước, rồi mới vẽ tuyến.');
+    msg(''); clearRoute(); hand = []; $('#drawbar').hidden = false; map.setView(shopLL, 16); showHand();
+    $('#map').scrollIntoView({ block: 'nearest' });
+  };
+  map.on('click', e => { if (hand) changeHand(() => hand.push([e.latlng.lat, e.latlng.lng, '', ...($('#dstraight').checked ? [1] : [])])); });
+  $('#dundo').onclick = () => { if (!past.length) return; hand = JSON.parse(past.pop()); showHand(); };
+  $('#dhome').onclick = () => { if (shopLL && hand.length) changeHand(() => hand.push([shopLL[0], shopLL[1], 'Về shop', ...($('#dstraight').checked ? [1] : [])])); };
+  $('#dclear').onclick = () => changeHand(() => { hand = []; });
+
   $('#sample').onclick = () => {
     if (typeof XLSX === 'undefined') return msg('Chưa tải được thư viện Excel, hãy thử lại khi có mạng.');
     const ws = XLSX.utils.aoa_to_sheet([['STT', 'Tọa độ'],
@@ -938,14 +978,14 @@ function editor() {
     if (!shop.address) return msg('Điền địa chỉ.');
     if (!shop.opening) return msg('Chọn ngày khai trương.');
     if (!shopLL) return msg('Điền tọa độ shop (hoặc link Google Maps hợp lệ) để shop hiện trên bản đồ.');
-    if (!route || !excel) return msg('Chưa có file tuyến chạy. Hãy tải file Excel/CSV lên trước khi tạo tuyến.');
+    if (!route) return msg('Chưa có tuyến chạy. Hãy tải file Excel/CSV hoặc vẽ trên bản đồ trước.');
     $('#save').disabled = true;
     if (route.roads.length) shop.roads = route.roads;
     const round = p => [+p[0].toFixed(6), +p[1].toFixed(6)];
     try {
       const same = (await RS.api.routes()).some(r => shopName(r).toLowerCase() === shop.name.toLowerCase());
       if (same) { $('#save').disabled = false; return msg(`Shop "${shop.name}" đã có tuyến. Xóa shop đó trước, hoặc đặt tên khác.`); }
-      await RS.api.addRoute({ name: shop.name, off_m: 50, stop_min: 3, shop, points: route.points.map(p => [...round(p), p[2] || '']), path: route.path.map(round) });
+      await RS.api.addRoute({ name: shop.name, off_m: 50, stop_min: 3, shop, points: route.points.map(p => [...round(p), p[2] || '', ...(p[3] ? [1] : [])]), path: route.path.map(round) });
     } catch (e) { if (alive()) { $('#save').disabled = false; msg('Tạo tuyến thất bại: ' + e.message); } return; }
     justAdded = shop.name;
     query = '';
