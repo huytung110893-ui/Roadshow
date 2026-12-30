@@ -101,6 +101,7 @@ let map = null, layer = null, timer = null, view = 0, tab = 'list';
 let trips = [], tripId = '', locs = [], fitted = false, busy = false;
 const cache = {};     // vị trí đã tải của từng chuyến, để lần sau chỉ tải phần mới
 let justAdded = '';   // tên shop vừa tạo tuyến
+let justEdited = '';  // tên shop vừa sửa tuyến
 let reportMaps = [];  // các bản đồ nhỏ ở tab Báo cáo
 let query = '';          // shop đang chọn ở ô tìm, dùng chung cho 3 tab
 let onSearch = () => {}; // mỗi tab tự quy định lọc thế nào
@@ -259,7 +260,7 @@ async function listTab() {
   }
   shell(`<div id="alerts"></div><div class="stats" id="sum" style="margin-top:12px"></div>
     <div class="card"><div id="map" style="margin-top:0"></div>
-      <div class="row muted" style="margin-top:6px"><span style="color:#dc2626">━ Chưa chạy</span><span style="color:#0ea5e9">━ Đang chạy</span><span style="color:#16a34a">━ Đạt</span><span style="color:#ca8a04">━ Cần kiểm tra</span></div></div>`, rows.map(x => x.r));
+      <div class="row muted" style="margin-top:6px"><span style="color:#dc2626">━ Chưa chạy</span><span style="color:#0ea5e9">━ Đang chạy</span><span style="color:#16a34a">━ Đạt</span><span style="color:#ca8a04">━ Cần kiểm tra</span><span style="color:#1d4ed8">● Vị trí người chạy</span><span style="color:#6b7280">● Mất tín hiệu</span></div></div>`, rows.map(x => x.r));
   my = view;
   map = RS.baseMap('map');
   // Đưa bản đồ về đúng các shop đang chọn
@@ -277,7 +278,8 @@ async function listTab() {
     shown.forEach(x => { if (x.r.shop && x.r.shop.ll) RS.shopMarker(x.r.shop.ll, shopName(x.r), RS.shopHtml(x.r.shop)).addTo(layer); });
     shown.forEach(x => L.polyline(x.r.path, { color: LINE_COLOR[x.v.cls], weight: 3, opacity: .9 })
       .bindTooltip(esc(shopName(x.r)), { sticky: true }).on('click', () => detail(x.r.id)).addTo(layer));
-    paintAlerts(rows);   // cảnh báo luôn hiện đủ mọi shop, kể cả khi đang chọn một shop
+    paintAlerts(rows);
+    paintRunners(shown);
   }
   onSearch = () => { paint(); fit(); };
   paint();
@@ -288,6 +290,18 @@ async function listTab() {
     try { const fresh = await loadRows(); if (my === view) { rows = fresh; paint(); } } catch (e) { /* lần sau thử lại */ }
     loading = false;
   }, 20000);
+}
+
+// Vị trí mới nhất của những người đang chạy: xanh dương là bình thường, xám là đang mất tín hiệu.
+// Người có cảnh báo đã được paintAlerts đánh dấu màu vàng nên không vẽ lại. Bấm vào chấm để xem hành trình.
+function paintRunners(rows) {
+  rows.forEach(x => {
+    if (!x.trip || x.trip.ended_at || x.v.cls === 'bad' || !x.a.last || Date.now() - Date.parse(x.trip.started_at) >= ALERT_MAX_AGE) return;
+    const lost = x.a.state === 'lost';
+    L.circleMarker(x.a.last.ll, { radius: 10, color: '#fff', weight: 3, fillColor: lost ? '#6b7280' : '#1d4ed8', fillOpacity: 1 })
+      .bindTooltip(`${esc(x.trip.driver)} · ${x.a.covered}%${lost ? ' · mất ' + RS.fmtTime(x.a.last.t) : ''}`, { permanent: true, direction: 'top', offset: [0, -10] })
+      .on('click', () => detail(x.r.id)).addTo(layer);
+  });
 }
 
 /* ---------- Cảnh báo: shop đang chạy mà có dấu hiệu lạ, cần đến tận nơi kiểm tra ---------- */
@@ -316,7 +330,9 @@ function paintAlerts(rows) {
   const fresh = keys.filter(k => !alerted.has(k));
   fresh.forEach(k => alerted.add(k));
   if (fresh.length) ring();
-  $('#alerts').innerHTML = list.length ? `<div class="card" style="border:2px solid #eab308;background:#fefce8"><h2 style="color:#854d0e">⚠ Cần đi kiểm tra (${list.length})</h2>${list.map((x, i) => {
+  // Đang chọn shop thì chỉ hiện cảnh báo của shop đó; shop khác chỉ còn một dòng nhắc số lượng (chuông vẫn réo)
+  const seen = list.filter(x => matches(x.r)), others = list.length - seen.length;
+  $('#alerts').innerHTML = seen.length ? `<div class="card" style="border:2px solid #eab308;background:#fefce8"><h2 style="color:#854d0e">⚠ Cần đi kiểm tra (${seen.length})</h2>${seen.map((x, i) => {
     const last = x.a.last;
     return `<div style="border-top:1px solid #f3c6c2;padding:10px 0">
       <b>${esc(shopName(x.r))}</b> · ${esc(x.trip.driver)}
@@ -324,14 +340,15 @@ function paintAlerts(rows) {
       <div class="muted">${last ? `Vị trí cập nhật lúc ${RS.fmtTime(last.t)}` : 'Chưa nhận được vị trí nào, chỉ đường tới shop'}</div>
       <div class="row" style="margin-top:8px"><button class="bad" data-go="${i}">Chỉ đường đến kiểm tra</button><button class="ghost" data-watch="${i}">Xem hành trình</button></div></div>`;
   }).join('')}</div>` : '';
+  if (others) $('#alerts').insertAdjacentHTML('beforeend', `<div class="msg check">⚠ Còn ${others} shop khác cần kiểm tra. Chọn "Tất cả shop" để xem.</div>`);
   // Mở Google Maps dẫn đường tới vị trí mới nhất của người chạy
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
-    const x = list[b.dataset.go], ll = x.a.last ? x.a.last.ll : (x.r.shop && x.r.shop.ll) || x.r.path[0];
+    const x = seen[b.dataset.go], ll = x.a.last ? x.a.last.ll : (x.r.shop && x.r.shop.ll) || x.r.path[0];
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${ll[0]},${ll[1]}`, '_blank', 'noopener');
   });
-  document.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => detail(list[b.dataset.watch].r.id));
+  document.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => detail(seen[b.dataset.watch].r.id));
   // Đánh dấu chỗ người chạy trên bản đồ
-  list.forEach(x => { if (x.a.last) L.circleMarker(x.a.last.ll, { radius: 11, color: '#fff', weight: 3, fillColor: '#eab308', fillOpacity: 1 })
+  seen.forEach(x => { if (x.a.last) L.circleMarker(x.a.last.ll, { radius: 11, color: '#fff', weight: 3, fillColor: '#eab308', fillOpacity: 1 })
     .bindTooltip(`${esc(x.trip.driver)} · ${esc(shopName(x.r))}`, { permanent: true, direction: 'top', offset: [0, -10] }).addTo(layer); });
 }
 
@@ -341,7 +358,7 @@ function drawTrack(target, pts, weight = 3) {
   for (let i = 1; i < pts.length; i++) {
     const p = pts[i - 1], q = pts[i];
     const lost = q.t - p.t > 90000;
-    L.polyline([p.ll, q.ll], lost ? { color: '#6b7280', weight, dashArray: '4 8' } : { color: p.off || q.off ? '#facc15' : '#16a34a', weight }).addTo(target);
+    L.polyline([p.ll, q.ll], lost ? { color: '#6b7280', weight, dashArray: '4 8' } : { color: p.off || q.off ? '#facc15' : '#38bdf8', weight }).addTo(target);
   }
 }
 
@@ -533,14 +550,14 @@ async function shopsTab() {
   let my = view, routes;
   try { routes = await RS.api.routes(); } catch (e) { if (my === view) fail(e); return; }
   if (my !== view) return;
-  const added = justAdded;
-  justAdded = '';
+  const added = justAdded, edited = justEdited;
+  justAdded = justEdited = '';
   if (!routes.length) {
     shell('<div class="card"><h2>Chưa có Shop / Trung tâm nào</h2><button id="first">Thêm shop +</button></div>');
     $('#first').onclick = () => showTab('new');
     return;
   }
-  shell(`${added ? `<div class="msg ok">Đã tạo tuyến cho <b>${esc(added)}</b>. Bấm "Sao chép link" để gửi người dẫn đường.</div>` : ''}
+  shell(`${edited ? `<div class="msg ok">Đã lưu tuyến của <b>${esc(edited)}</b>. Người dẫn đường đang mở app thì tải lại trang để nhận tuyến mới.</div>` : ''}${added ? `<div class="msg ok">Đã tạo tuyến cho <b>${esc(added)}</b>. Bấm "Sao chép link" để gửi người dẫn đường.</div>` : ''}
     <div class="card">
       <div class="row">
         <label>Tình trạng <select id="fstate"><option value="">Tất cả</option><option value="run">Đang triển khai</option><option value="done">Hoàn tất</option></select></label>
@@ -553,8 +570,9 @@ async function shopsTab() {
         <td>${r.shop && r.shop.opening ? fmtDay(r.shop.opening) : r.shop ? `<input type="date" data-day="${i}">` : '—'}</td>
         <td data-status="${i}">${openingStatus(r.shop && r.shop.opening)}</td>
         <td><code style="font-weight:700;word-break:normal">${esc(r.code)}</code></td>
-        <td><button class="ghost" data-copy="${i}">Sao chép link</button></td></tr>`).join('')}</table></div></div>`, routes);
+        <td><button class="ghost" data-copy="${i}">Sao chép link</button>${r.points && r.points.length > 1 ? ` <button class="ghost" data-edit="${i}">Sửa tuyến</button>` : ''}</td></tr>`).join('')}</table></div></div>`, routes);
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => copyLink(b, driverLink(routes[b.dataset.copy])));
+  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editRoute(routes[b.dataset.edit].id));
   // Shop tạo trước đây chưa có ngày khai trương thì điền ngay tại bảng
   document.querySelectorAll('[data-day]').forEach(el => el.onchange = async () => {
     const r = routes[el.dataset.day];
@@ -614,7 +632,7 @@ async function detail(routeId) {
       ${trips.length ? `<div class="row" style="margin-top:10px"><b>Chuyến chạy</b><select id="tsel">${trips.map(t => `<option value="${esc(t.id)}">${esc(t.driver)} · ${new Date(t.started_at).toLocaleString('vi-VN')}${t.ended_at ? '' : ' (đang chạy)'}</option>`).join('')}</select></div>` : '<div class="muted" style="margin-top:10px">Chưa ai bấm "Bắt đầu ngay". Trang này tự cập nhật.</div>'}</div>
     <div id="verdict"></div>
     <div class="stats" id="stats"></div>
-    <div class="card"><div class="row muted"><span style="color:#dc2626">━ Tuyến được giao</span><span style="color:#16a34a">━ Đã chạy đúng</span><span style="color:#ca8a04">━ Chạy lệch</span><span style="color:#b45309">● Chỗ nghỉ</span></div><div id="map"></div></div>
+    <div class="card"><div class="row muted"><span style="color:#dc2626">━ Tuyến được giao</span><span style="color:#0ea5e9">━ Đã chạy đúng</span><span style="color:#ca8a04">━ Chạy lệch</span><span style="color:#b45309">● Chỗ nghỉ</span></div><div id="map"></div></div>
     <div class="card"><h2>Nhật ký</h2><div class="tablewrap" id="log"></div></div>`);
   my = view;
   $('#back').onclick = () => showTab(tab);
@@ -681,6 +699,129 @@ async function draw(route, trip) {
     `<tr data-ll="${e.ll.join(',')}"><td>${RS.fmtTime(e.start)}</td><td>${RS.fmtTime(e.end)}</td><td>${RS.fmtDur(e.end - e.start)}</td><td>${esc(e.type)}</td></tr>`).join('')}</table>`
     : '<div class="muted">Chưa có lần nghỉ, lệch tuyến hay mất tín hiệu nào.</div>';
   document.querySelectorAll('tr[data-ll]').forEach(tr => tr.onclick = () => { map.setView(tr.dataset.ll.split(',').map(Number), 17); $('#map').scrollIntoView({ block: 'center' }); });
+}
+
+/* ---------- Sửa tuyến bằng tay ---------- */
+// Dựng đường chạy từ các điểm [lat, lng, ghi chú, nối thẳng?]: đoạn thường bám theo đường, đoạn "nối thẳng" đi thẳng tới điểm đó
+async function buildPath(way) {
+  const path = [], roads = [];
+  let group = [way[0]], ok = true;
+  const flush = async () => {
+    if (group.length < 2) return;
+    const part = await snapToRoad(group);
+    ok = ok && part.snapped;
+    path.push(...part.path); roads.push(...part.roads);
+  };
+  for (let i = 1; i < way.length; i++) {
+    if (!way[i][3]) { group.push(way[i]); continue; }
+    await flush();
+    path.push([way[i - 1][0], way[i - 1][1]], [way[i][0], way[i][1]]);
+    group = [way[i]];
+  }
+  await flush();
+  return { path, ok, roads: [...new Set(roads)] };
+}
+// Cắt đường chạy thành từng đoạn giữa hai điểm liên tiếp, để bấm vào đoạn nào thì chèn điểm vào đúng chỗ đó
+function splitPath(path, way) {
+  const fine = [path[0]];
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1], b = path[i], n = Math.max(1, Math.ceil(RS.dist(a, b) / 10));
+    for (let j = 1; j <= n; j++) fine.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+  }
+  const cuts = [0];
+  for (let k = 1; k < way.length - 1; k++) {
+    let best = cuts[k - 1], bd = Infinity;
+    for (let i = cuts[k - 1]; i < fine.length; i++) {
+      const d = RS.dist(way[k], fine[i]);
+      if (d < bd) { bd = d; best = i; } else if (bd <= 40 && d > 80) break;
+    }
+    cuts.push(best);
+  }
+  cuts.push(fine.length - 1);
+  return way.slice(1).map((p, k) => fine.slice(cuts[k], cuts[k + 1] + 1));
+}
+
+async function editRoute(routeId) {
+  shell('<div class="card muted">Đang tải…</div>');
+  let my = view, r, used = 0;
+  try {
+    r = (await RS.api.routes()).find(x => x.id === routeId);
+    if (r) used = (await RS.api.trips(routeId)).length;
+  } catch (e) { if (my === view) fail(e); return; }
+  if (my !== view) return;
+  if (!r) return showTab('shops');
+  shell(`<div class="card"><h2>Sửa tuyến: ${esc(shopName(r))}</h2>
+    <div class="muted">• <b>Kéo</b> chấm số sang đúng đường, tuyến tự vẽ lại.<br>• <b>Bấm vào đường đỏ</b> để thêm một điểm ở đoạn đó.<br>• <b>Bấm vào chấm số</b> để xóa, thêm điểm sau nó, hoặc nối thẳng (khi bản đồ cứ bắt đi vòng).</div>
+    <div class="row" style="margin-top:10px"><button id="rsave" disabled>Lưu tuyến</button><button class="ghost" id="rundo" disabled>Hoàn tác</button><button class="ghost" id="rcancel">Hủy</button><span class="muted" id="rlen"></span></div>
+    <div id="rmsg"></div><div id="map"></div></div>`);
+  my = view;
+  const shop = r.shop && r.shop.ll;
+  let pts = r.points.map(p => p.slice()), path = r.path, roads = null, seq = 0, working = false;
+  const history = [];
+  // Tuyến luôn xuất phát tại shop, trừ khi điểm đầu đã nằm ngay đó
+  const fromShop = () => !!shop && RS.dist(shop, pts[0]) > 30;
+  const wayOf = () => fromShop() ? [shop, ...pts] : pts;
+  map = RS.baseMap('map'); map.fitBounds(withShop(r), { padding: [30, 30] });
+  const lines = L.layerGroup().addTo(map);
+  if (shop) RS.shopMarker(shop, r.shop.name, RS.shopHtml(r.shop)).addTo(map);
+  const buttons = () => {
+    $('#rsave').disabled = working || !history.length;
+    $('#rundo').disabled = working || !history.length;
+    $('#rlen').textContent = working ? 'Đang vẽ lại tuyến…' : 'Dài ' + RS.fmtDist(RS.pathLength(path));
+  };
+  async function rebuild() {
+    const mine = ++seq;
+    working = true; buttons(); draw();
+    const built = await buildPath(wayOf());
+    if (my !== view || mine !== seq) return;
+    path = built.path; roads = built.roads; working = false; buttons(); draw();
+    $('#rmsg').innerHTML = built.ok ? '' : '<div class="msg err">Chưa bám theo đường được (kiểm tra mạng), có đoạn đang nối thẳng. Kéo nhẹ một điểm để thử lại.</div>';
+  }
+  function change(edit) {
+    history.push(JSON.stringify(pts));
+    edit();
+    map.closePopup();
+    rebuild();
+  }
+  function draw() {
+    lines.clearLayers();
+    const way = wayOf(), skip = fromShop() ? 0 : 1;   // đoạn thứ k kết thúc ở điểm pts[k + skip]
+    splitPath(path, way).forEach((seg, k) => L.polyline(seg, { color: '#dc2626', weight: 7, opacity: .9 })
+      .on('click', e => { L.DomEvent.stop(e); change(() => pts.splice(k + skip, 0, [e.latlng.lat, e.latlng.lng, ''])); }).addTo(lines));
+    pts.forEach((p, i) => {
+      const box = document.createElement('div');
+      box.innerHTML = `<b>Điểm ${i + 1}</b>${p[2] ? `<br>${esc(p[2])}` : ''}<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+        <button class="ghost" data-a="straight">${p[3] ? 'Bám theo đường tới điểm này' : 'Nối thẳng tới điểm này'}</button>
+        <button class="ghost" data-a="add">Thêm điểm sau điểm này</button>
+        <button class="bad" data-a="del" ${pts.length < 3 ? 'disabled' : ''}>Xóa điểm</button></div>`;
+      const act = a => change(() => {
+        if (a === 'del') pts.splice(i, 1);
+        else if (a === 'straight') p[3] = p[3] ? 0 : 1;
+        else pts.splice(i + 1, 0, [p[0] + .0004, p[1] + .0004, '']);   // điểm mới nằm cạnh, kéo tới chỗ cần
+      });
+      box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a));
+      L.marker([p[0], p[1]], { draggable: true, icon: L.divIcon({ className: '', iconSize: [26, 26], html: `<div class="pin" style="background:${p[3] ? '#7c3aed' : '#dc2626'}">${i + 1}</div>` }) })
+        .bindPopup(box)
+        .on('dragend', e => { const ll = e.target.getLatLng(); change(() => { p[0] = ll.lat; p[1] = ll.lng; }); })
+        .addTo(lines);
+    });
+  }
+  draw(); buttons();
+  $('#rundo').onclick = () => { if (!history.length) return; pts = JSON.parse(history.pop()); map.closePopup(); rebuild(); };
+  $('#rcancel').onclick = () => { if (!history.length || confirm('Bỏ các chỗ vừa sửa?')) showTab('shops'); };
+  $('#rsave').onclick = async () => {
+    if (used && !confirm('Tuyến này đã có chuyến chạy. Sửa tuyến thì báo cáo của chuyến cũ sẽ tính lại theo tuyến mới. Vẫn lưu?')) return;
+    working = true; buttons();
+    const round = n => +n.toFixed(6);
+    const info = r.shop && { ...r.shop };
+    if (info) { delete info.pointRoads; if (roads) info.roads = roads; }   // tên đường theo điểm sẽ được dò lại
+    try {
+      await RS.api.setRoute(r.id, { path: path.map(p => [round(p[0]), round(p[1])]), points: pts.map(p => [round(p[0]), round(p[1]), p[2] || '', ...(p[3] ? [1] : [])]), shop: info });
+    } catch (e) { if (my === view) { working = false; buttons(); $('#rmsg').innerHTML = `<div class="msg err">Chưa lưu được: ${esc(e.message || e)}</div>`; } return; }
+    if (my !== view) return;
+    justEdited = shopName(r);
+    showTab('shops');
+  };
 }
 
 /* ---------- Màn hình 2: Thêm shop. Mỗi shop một tuyến, lấy từ file Excel ---------- */
