@@ -501,7 +501,7 @@ function askDeletePassword(list) {
     box.innerHTML = `<form><h2>Xóa ${list.length} shop</h2>
       <ul>${list.map(r => `<li><b>${esc(shopName(r))}</b></li>`).join('')}</ul>
       <div class="muted">Xóa cả tuyến và toàn bộ lịch sử chạy, không hoàn tác được. Nếu chưa trả công, hãy xem kết quả trước khi xóa.</div>
-      <input type="password" placeholder="${RS.demo ? 'Chạy thử: nhập gì cũng được' : 'Nhập mật khẩu đăng nhập để xóa'}" aria-label="Mật khẩu" autocomplete="new-password">
+      <input type="${CSS.supports('-webkit-text-security', 'disc') ? 'text' : 'password'}" style="-webkit-text-security:disc" placeholder="${RS.demo ? 'Chạy thử: nhập gì cũng được' : 'Mật khẩu'}" aria-label="Mật khẩu" autocomplete="off" autocapitalize="off" spellcheck="false">
       <div class="msg err" role="alert" hidden></div>
       <div class="row"><button type="button" class="ghost">Hủy</button><button type="submit" class="bad">Xóa</button></div></form>`;
     const inp = box.querySelector('input'), err = box.querySelector('.msg'), go = box.querySelector('[type=submit]');
@@ -514,7 +514,7 @@ function askDeletePassword(list) {
       if (go.disabled) return;
       if (!inp.value) { say('Hãy nhập mật khẩu.'); return inp.focus(); }
       go.disabled = true; go.textContent = 'Đang kiểm tra…'; say('');
-      let pass = false, why = 'Mật khẩu không đúng, shop chưa bị xóa.';
+      let pass = false, why = 'Sai mật khẩu.';
       try { pass = await RS.api.checkPassword(inp.value); } catch (x) { why = `Chưa kiểm tra được mật khẩu, shop chưa bị xóa. ${x.message || x}`; }
       if (!box.open) return;   // đã bấm Hủy trong lúc chờ
       if (pass) return finish(true);
