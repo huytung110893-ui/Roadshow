@@ -702,6 +702,22 @@ async function draw(route, trip) {
   document.querySelectorAll('tr[data-ll]').forEach(tr => tr.onclick = () => { map.setView(tr.dataset.ll.split(',').map(Number), 17); $('#map').scrollIntoView({ block: 'center' }); });
 }
 
+/* ---------- Khoảng cách tại từng điểm: thêm điểm thì hiện, rời điểm thì ẩn, chọn vào thì hiện lại ---------- */
+// segs: tuyến đã cắt thành từng đoạn, k: điểm này là điểm kết thúc của k đoạn đầu
+const kmText = (shop, p, segs, k) => `Cách shop <b>${RS.fmtDist(RS.dist(shop, p))}</b><br>Chạy từ đầu tuyến đến đây <b>${RS.fmtDist(segs.slice(0, k).reduce((t, g) => t + RS.pathLength(g), 0))}</b>`;
+// m: chấm đã đưa lên bản đồ. fresh: điểm vừa thêm hoặc vừa kéo nên hiện ngay
+function kmTip(m, text, fresh) {
+  const [x, y] = m.rsOff || [0, 0];
+  m.bindTooltip(text, { direction: 'top', offset: [x, y - 12] });
+  if (!fresh) return;
+  m.openTooltip();
+  const on = map;
+  const away = e => { if (e.containerPoint.distanceTo(on.latLngToContainerPoint(m.getLatLng())) > 60) { m.closeTooltip(); stop(); } };
+  const stop = () => on.off('mousemove', away);
+  on.on('mousemove', away);
+  m.on('remove', stop);
+}
+
 /* ---------- Sửa tuyến bằng tay ---------- */
 // Dựng đường chạy từ các điểm [lat, lng, ghi chú, nối thẳng?]: đoạn thường bám theo đường, đoạn "nối thẳng" đi thẳng tới điểm đó
 async function buildPath(way) {
@@ -770,30 +786,31 @@ async function editRoute(routeId) {
     $('#rundo').disabled = working || !history.length;
     $('#rlen').textContent = working ? 'Đang vẽ lại tuyến…' : 'Dài ' + RS.fmtDist(RS.pathLength(path));
   };
-  async function rebuild() {
+  async function rebuild(at) {   // at: điểm vừa chấm hoặc vừa kéo, để báo khoảng cách
     const mine = ++seq;
     working = true; buttons(); draw();
     const built = await buildPath(wayOf());
     if (my !== view || mine !== seq) return;
-    path = built.path; roads = built.roads; working = false; buttons(); draw();
+    path = built.path; roads = built.roads; working = false; buttons(); draw(at);
     $('#rmsg').innerHTML = built.ok ? '' : '<div class="msg err">Chưa bám theo đường được (kiểm tra mạng), có đoạn đang nối thẳng. Kéo nhẹ một điểm để thử lại.</div>';
   }
-  function change(edit) {
+  function change(edit, at) {
     history.push(JSON.stringify(pts));
     edit();
     map.closePopup();
-    rebuild();
+    rebuild(at);
   }
-  function draw() {
+  function draw(at) {
     lines.clearLayers();
     const way = wayOf(), skip = fromShop() ? 0 : 1;   // đoạn thứ k kết thúc ở điểm pts[k + skip]
-    splitPath(path, way).forEach((seg, k) => L.polyline(seg, { color: '#dc2626', weight: 7, opacity: .9 })
-      .on('click', e => { L.DomEvent.stop(e); change(() => pts.splice(k + skip, 0, [e.latlng.lat, e.latlng.lng, ''])); }).addTo(lines));
+    const segs = splitPath(path, way);
+    segs.forEach((seg, k) => L.polyline(seg, { color: '#dc2626', weight: 7, opacity: .9 })
+      .on('click', e => { L.DomEvent.stop(e); change(() => pts.splice(k + skip, 0, [e.latlng.lat, e.latlng.lng, '']), k + skip); }).addTo(lines));
     pts.forEach((p, i) => {
       const box = document.createElement('div');
       // Đoạn đi vào điểm này: từ điểm trước, hoặc từ shop. Điểm đầu nằm ngay shop thì không có đoạn nào.
       const leg = i || fromShop() ? `đoạn ${i || 'shop'} → ${i + 1}` : '';
-      box.innerHTML = `<b>Điểm ${i + 1}</b>${p[2] ? `<br>${esc(p[2])}` : ''}<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
+      box.innerHTML = `<b>Điểm ${i + 1}</b>${p[2] ? `<br>${esc(p[2])}` : ''}${shop && !working ? `<br>${kmText(shop, p, segs, i + 1 - skip)}` : ''}<div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">
         <button class="ghost" data-a="straight" ${leg ? '' : 'hidden'}>${p[3] ? 'Bám theo đường' : 'Nối thẳng'} ${leg}</button>
         <button class="ghost" data-a="add">Thêm điểm sau điểm này</button>
         <button class="bad" data-a="del" ${pts.length < 3 ? 'disabled' : ''}>Xóa điểm</button></div>`;
@@ -801,12 +818,13 @@ async function editRoute(routeId) {
         if (a === 'del') pts.splice(i, 1);
         else if (a === 'straight') p[3] = p[3] ? 0 : 1;
         else pts.splice(i + 1, 0, [p[0] + .0004, p[1] + .0004, '']);   // điểm mới nằm cạnh, kéo tới chỗ cần
-      });
+      }, a === 'add' ? i + 1 : undefined);
       box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => act(b.dataset.a));
-      RS.routePin(path, p, i + 1, p[3] ? '#7c3aed' : '#dc2626', { draggable: true })
+      const m = RS.routePin(path, p, i + 1, p[3] ? '#7c3aed' : '#dc2626', { draggable: true })
         .bindPopup(box)
-        .on('dragend', e => { const ll = e.target.getLatLng(); change(() => { p[0] = ll.lat; p[1] = ll.lng; }); })
+        .on('dragend', e => { const ll = e.target.getLatLng(); change(() => { p[0] = ll.lat; p[1] = ll.lng; }, i); })
         .addTo(lines);
+      if (shop && !working) { kmTip(m, kmText(shop, p, segs, i + 1 - skip), i === at); m.on('click', () => m.closeTooltip()); }
     });
   }
   draw(); buttons();
@@ -878,13 +896,17 @@ function editor() {
 
   /* Vẽ tuyến bằng cách chấm lên bản đồ: mỗi lần bấm thêm một điểm, thứ tự bấm là thứ tự chạy */
   let hand = null, past = [];   // hand: các điểm [lat, lng, ghi chú, nối thẳng?]; past: để hoàn tác
-  function changeHand(edit) { past.push(JSON.stringify(hand)); edit(); showHand(); }
+  function changeHand(edit, at) { past.push(JSON.stringify(hand)); edit(); showHand(at); }
   function handButtons() { $('#dundo').disabled = !past.length; $('#dhome').disabled = !hand.length; $('#dclear').disabled = !hand.length; }
-  function handPins(path) {
-    hand.forEach((p, i) => RS.routePin(path, p, i + 1, p[3] ? '#7c3aed' : '#dc2626', { draggable: true })
-      .on('dragend', e => { const ll = e.target.getLatLng(); changeHand(() => { p[0] = ll.lat; p[1] = ll.lng; }); }).addTo(lines));
+  function handPins(path, way, at) {
+    const segs = shopLL && way && way.length > 1 ? splitPath(path, way) : null;
+    hand.forEach((p, i) => {
+      const m = RS.routePin(path, p, i + 1, p[3] ? '#7c3aed' : '#dc2626', { draggable: true })
+        .on('dragend', e => { const ll = e.target.getLatLng(); changeHand(() => { p[0] = ll.lat; p[1] = ll.lng; }, i); }).addTo(lines);
+      if (segs) kmTip(m, kmText(shopLL, p, segs, i + way.length - hand.length), i === at);
+    });
   }
-  async function showHand() {
+  async function showHand(at) {
     const mine = ++seq;
     route = null; lines.clearLayers(); handPins(); handButtons(); refresh();
     const way = shopLL && hand.length && RS.dist(shopLL, hand[0]) > 30 ? [shopLL, ...hand] : hand;
@@ -894,7 +916,7 @@ function editor() {
     if (!alive() || mine !== seq) return;
     lines.clearLayers();
     L.polyline(built.path, { color: '#dc2626', weight: 7, opacity: .9, interactive: false }).addTo(lines);
-    handPins(built.path);
+    handPins(built.path, way, at);
     if (hand.length >= 2) route = { path: built.path, points: hand.map(p => p.slice()), roads: built.roads };
     refresh();
     say(`<b>${hand.length} điểm</b>, tuyến dài <b>${RS.fmtDist(RS.pathLength(built.path))}</b>. Bấm tiếp để thêm, kéo chấm để chỉnh, xong thì bấm "Tạo tuyến".` +
@@ -907,9 +929,9 @@ function editor() {
     msg(''); clearRoute(); hand = []; $('#drawbar').hidden = false; map.setView(shopLL, 16); showHand();
     $('.panel').scrollIntoView({ block: 'start' });   // đưa hàng nút lên đầu, bản đồ chiếm phần còn lại
   };
-  map.on('click', e => { if (hand) changeHand(() => hand.push([e.latlng.lat, e.latlng.lng, '', ...($('#dstraight').checked ? [1] : [])])); });
+  map.on('click', e => { if (hand) changeHand(() => hand.push([e.latlng.lat, e.latlng.lng, '', ...($('#dstraight').checked ? [1] : [])]), hand.length); });
   $('#dundo').onclick = () => { if (!past.length) return; hand = JSON.parse(past.pop()); showHand(); };
-  $('#dhome').onclick = () => { if (shopLL && hand.length) changeHand(() => hand.push([shopLL[0], shopLL[1], 'Về shop', ...($('#dstraight').checked ? [1] : [])])); };
+  $('#dhome').onclick = () => { if (shopLL && hand.length) changeHand(() => hand.push([shopLL[0], shopLL[1], 'Về shop', ...($('#dstraight').checked ? [1] : [])]), hand.length); };
   $('#dclear').onclick = () => changeHand(() => { hand = []; });
 
   $('#save').onclick = async () => {
