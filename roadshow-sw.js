@@ -7,7 +7,7 @@ const LIBS = [
   'https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js'
 ];
-const TILE_HOSTS = ['server.arcgisonline.com', 'tile.openstreetmap.org'];
+const TILE_HOSTS = ['server.arcgisonline.com', 'clarity.maptiles.arcgis.com', 'tile.openstreetmap.org'];
 
 self.addEventListener('install', e => {
   // Lưu từng file một: thiếu một file (ví dụ chạy thử chưa có config.js) thì các file khác vẫn được lưu
@@ -41,7 +41,7 @@ async function saved(name, req) {
 
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET' || url.searchParams.has('probe')) return;   // tải thử máy chủ ảnh: luôn đi thẳng ra mạng
   if (url.origin === location.origin) {
     if (SHELL.includes(url.pathname.split('/').pop())) e.respondWith(appFile(req, url.origin + url.pathname));
   } else if (LIBS.includes(req.url)) e.respondWith(saved(APP, req));

@@ -366,6 +366,24 @@ const RS = (() => {
       m.addTo(map);
     });
   }
+  // Có mạng không vào được máy chủ ảnh chính của Esri (DNS trỏ nhầm). Khi đó lấy ảnh ở máy chủ dự phòng.
+  const SAT_MAIN = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  const SAT_BACKUP = 'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  // Tải thử một mảnh ảnh, quá 6 giây coi như không được. "?probe" để roadshow-sw.js không trả bản đã lưu
+  async function reachable(tpl) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000);
+    const url = tpl.replace('{z}', 5).replace('{y}', 14).replace('{x}', 25) + '?probe=' + Date.now();
+    try { return (await fetch(url, { cache: 'no-store', signal: stop.signal })).ok; }
+    catch (e) { return false; }
+    finally { clearTimeout(timer); }
+  }
+  let satCheck;
+  // Chỉ chuyển khi máy chủ chính hỏng VÀ dự phòng tải được: mất mạng hẳn thì giữ nguồn chính để dùng ảnh đã lưu
+  const needBackup = () => satCheck || (satCheck = reachable(SAT_MAIN).then(async ok => {
+    const use = !ok && await reachable(SAT_BACKUP);
+    if (!use) setTimeout(() => { satCheck = null; }, ok ? 300000 : 0);   // lâu lâu thử lại, mạng có thể đã đổi
+    return use;
+  }));
   function baseMap(el, opts) {
     const m = L.map(el, opts || {});
     m.attributionControl.setPrefix(false); // bỏ lá cờ và chữ "Leaflet" ở góc, vẫn giữ dòng ghi nguồn ảnh bản đồ
@@ -376,12 +394,17 @@ const RS = (() => {
     // Mặc định xem ảnh vệ tinh, muốn xem đường phố thì đổi ở nút góc trên bên phải
     const esri = n => 'https://server.arcgisonline.com/ArcGIS/rest/services/' + n + '/MapServer/tile/{z}/{y}/{x}';
     // Ảnh vệ tinh kèm lớp tên đường và địa danh để nhìn ra đường nào
-    const sat = L.layerGroup([
-      L.tileLayer(esri('World_Imagery'), { maxZoom: 19, maxNativeZoom: 18, attribution: 'Ảnh vệ tinh © Esri' }),
-      L.tileLayer(esri('Reference/World_Transportation'), { maxZoom: 19, maxNativeZoom: 18 }),
-      L.tileLayer(esri('Reference/World_Boundaries_and_Places'), { maxZoom: 19, maxNativeZoom: 18 })
-    ]).addTo(m);
+    const image = L.tileLayer(SAT_MAIN, { maxZoom: 19, maxNativeZoom: 18, attribution: 'Ảnh vệ tinh © Esri' });
+    const names = ['Reference/World_Transportation', 'Reference/World_Boundaries_and_Places']
+      .map(n => L.tileLayer(esri(n), { maxZoom: 19, maxNativeZoom: 18 }));
+    const sat = L.layerGroup([image, ...names]).addTo(m);
     L.control.layers({ 'Đường phố': street, 'Vệ tinh': sat }).addTo(m);
+    // Máy chủ dự phòng không có lớp tên đường (lớp đó nằm ở máy chủ chính) nên bỏ đi
+    needBackup().then(use => {
+      if (!use) return;
+      image.setUrl(SAT_BACKUP);
+      names.forEach(l => sat.removeLayer(l));
+    });
     seaLabels(m);
     return m;
   }
